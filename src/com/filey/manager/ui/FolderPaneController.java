@@ -602,7 +602,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             toolbarNormal.setVisibility(View.GONE);
             if (toolbarSearch != null) toolbarSearch.setVisibility(View.GONE);
             if (toolbarSelection.getVisibility() != View.VISIBLE) {
-                MotionSpec.slideInFromTop(toolbarSelection, 14f, MotionSpec.DUR_SHORT);
+                MotionSpec.slideInOpaqueFromTop(toolbarSelection, 56f, 180L);
             }
         } else {
             if (toolbarSelection.getVisibility() == View.VISIBLE) {
@@ -613,14 +613,14 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         }
         if (sel) {
             if (bottomSelectionBar.getVisibility() != View.VISIBLE) {
-                MotionSpec.slideInFromBottom(bottomSelectionBar, 24f, MotionSpec.DUR_SHORT);
+                MotionSpec.slideInOpaqueFromBottom(bottomSelectionBar, 72f, 190L);
             }
             int cnt = adapter.getSelectedCount();
             long selBytes = adapter.getSelectedTotalBytes();
             tvSelCount.setText(selBytes > 0 ? cnt + " selected \u00B7 " + FormatUtils.formatSize(selBytes) : cnt + " selected");
-            MotionSpec.slideOutToBottom(bottomPasteBar, 20f, 150L);
+            MotionSpec.slideOutOpaqueToBottom(bottomPasteBar, 72f, 150L, null);
         } else {
-            MotionSpec.slideOutToBottom(bottomSelectionBar, 20f, 160L);
+            MotionSpec.slideOutOpaqueToBottom(bottomSelectionBar, 72f, 160L, null);
             updatePasteBar();
         }
     }
@@ -629,10 +629,10 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         boolean show = !adapter.isSelectionMode() && isWritableDirectory() && FileClipboard.hasItems();
         if (show) {
             if (bottomPasteBar.getVisibility() != View.VISIBLE) {
-                MotionSpec.slideInFromBottom(bottomPasteBar, 26f, MotionSpec.DUR_MEDIUM);
+                MotionSpec.slideInOpaqueFromBottom(bottomPasteBar, 72f, 210L);
             }
         } else {
-            MotionSpec.slideOutToBottom(bottomPasteBar, 20f, 160L);
+            MotionSpec.slideOutOpaqueToBottom(bottomPasteBar, 72f, 160L, null);
         }
         if (show) {
             boolean isMove = FileClipboard.getMode() == FileClipboard.MODE_MOVE;
@@ -694,12 +694,11 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         if (target == null) return;
         float shift = ThemeHelper.dp(activity, 22) * (navDir > 0 ? 1f : -1f);
         target.animate().cancel();
-        target.setAlpha(0.75f);
+        target.setAlpha(1f);
         target.setTranslationX(shift);
         target.animate()
-                .alpha(1f)
                 .translationX(0f)
-                .setDuration(210L)
+                .setDuration(200L)
                 .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                 .setListener(null)
                 .start();
@@ -754,23 +753,26 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
 
     private void commitDirectoryFrame(String targetPath, String targetTitle, List<FileItem> list,
                                       Set<String> favPaths, int navDir) {
-        currentPath = targetPath;
-        if (targetTitle != null) tvTitle.setText(targetTitle);
-        btnNewFolder.setVisibility(isWritableDirectory() ? View.VISIBLE : View.GONE);
-        updateBreadcrumbs();
-        updatePasteBar();
-        hideFolderTabs();
-        adapter.setFavoritePaths(favPaths);
-        allUnfilteredItems = list;
-        if (folderSearchOpen && !folderSearchQuery.isEmpty()) {
-            applyCurrentSearchAndTabFilter(false);
-        } else {
-            currentItems = list;
-            adapter.setItems(list);
-            tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-        }
-        restoreScrollPosition(targetPath, navDir);
-        playDirectionalGlide(navDir);
+        ViewGroup listHost = (lvFiles != null && lvFiles.getParent() instanceof ViewGroup)
+                ? (ViewGroup) lvFiles.getParent() : null;
+        MotionSpec.playOpaqueDrillTransition(listHost, navDir, () -> {
+            currentPath = targetPath;
+            if (targetTitle != null) tvTitle.setText(targetTitle);
+            btnNewFolder.setVisibility(isWritableDirectory() ? View.VISIBLE : View.GONE);
+            updateBreadcrumbs();
+            updatePasteBar();
+            hideFolderTabs();
+            adapter.setFavoritePaths(favPaths);
+            allUnfilteredItems = list;
+            if (folderSearchOpen && !folderSearchQuery.isEmpty()) {
+                applyCurrentSearchAndTabFilter(false);
+            } else {
+                currentItems = list;
+                adapter.setItems(list);
+                tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+            restoreScrollPosition(targetPath, navDir);
+        });
         attachLiveWatcher();
     }
 
@@ -1029,7 +1031,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         if (toolbarSearch == null || etFolderSearch == null) return;
         folderSearchOpen = true;
         toolbarNormal.setVisibility(View.GONE);
-        MotionSpec.slideInFromTop(toolbarSearch, 14f, MotionSpec.DUR_SHORT);
+        MotionSpec.slideInOpaqueFromTop(toolbarSearch, 56f, 180L);
         etFolderSearch.requestFocus();
         try {
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);

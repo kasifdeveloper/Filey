@@ -594,9 +594,9 @@ public class TextOverlayController {
     private void toggleSearchBar(boolean show) {
         searchOpen = show;
         if (show) {
-            MotionSpec.slideInFromTop(searchBar, 14f, MotionSpec.DUR_SHORT);
+            MotionSpec.slideInOpaqueFromTop(searchBar, 56f, 180L);
         } else {
-            MotionSpec.slideOutToTop(searchBar, 12f, 150L);
+            MotionSpec.slideOutOpaqueToTop(searchBar, 56f, 150L);
         }
         int accent = AccentPalette.getAccentColor(activity);
         ivSearch.setColorFilter(show ? accent : activity.getColor(R.color.text_primary));

@@ -263,14 +263,14 @@ public class DestinationPickerPaneController {
         }
         if (navDir != 0 && !MotionSpec.isReducedMotion(activity)) {
             foldersContainer.animate().cancel();
-            float dx = ThemeHelper.dp(activity, 20f) * navDir;
-            foldersContainer.setAlpha(0.55f);
+            float dx = ThemeHelper.dp(activity, 36f) * navDir;
+            foldersContainer.setAlpha(1f);
             foldersContainer.setTranslationX(dx);
             foldersContainer.animate()
-                    .alpha(1f)
                     .translationX(0f)
-                    .setDuration(190L)
+                    .setDuration(165L)
                     .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .withLayer()
                     .start();
         }
     }

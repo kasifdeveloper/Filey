@@ -80,7 +80,8 @@ public final class KoshBottomSheet {
         Window w = dialog.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setDimAmount(baseDim);
+            w.setWindowAnimations(0);
+            w.setDimAmount(MotionSpec.isReducedMotion(activity) ? baseDim : 0f);
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
@@ -90,17 +91,18 @@ public final class KoshBottomSheet {
 
         dialog.setOnShowListener(d -> {
             if (MotionSpec.isReducedMotion(activity)) return;
-            container.setTranslationY(ThemeHelper.dp(activity, 42f));
-            container.setScaleX(0.97f);
-            container.setScaleY(0.97f);
-            container.setAlpha(0f);
+            float startY = (container.getHeight() > 0 ? container.getHeight() : ThemeHelper.dp(activity, 280f))
+                    + ThemeHelper.dp(activity, 24f);
+            container.setAlpha(1f);
+            container.setScaleX(1f);
+            container.setScaleY(1f);
+            container.setTranslationY(startY);
+            MotionSpec.animateWindowDim(dialog.getWindow(), 0f, baseDim, 195L, MotionSpec.EMPHASIZED_DECEL);
             container.animate()
                     .translationY(0f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .alpha(1f)
-                    .setDuration(MotionSpec.DUR_MEDIUM)
+                    .setDuration(195L)
                     .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .withLayer()
                     .start();
             if (contentView instanceof ViewGroup) {
                 ViewGroup vg = (ViewGroup) contentView;
@@ -241,42 +243,52 @@ public final class KoshBottomSheet {
             setPivotX(getWidth() * 0.5f);
             setPivotY(bottomAnchored ? getHeight() : getHeight() * 0.5f);
             setTranslationY(dy);
-            float scale = 1f - progress * 0.14f;
+            float scale = 1f - progress * 0.08f;
             setScaleX(scale);
             setScaleY(scale);
-            setAlpha(1f - progress * 0.65f);
+            setAlpha(1f);
             updateWindowDim(baseDim * (1f - progress * 0.85f));
         }
 
         public void animateProgrammaticDismiss(Runnable onDone) {
             dismissing = true;
-            updateWindowDim(0f);
-            float dy = ThemeHelper.dp(getContext(), bottomAnchored ? 32f : 14f);
-            float endScale = bottomAnchored ? 0.97f : 0.93f;
+            setAlpha(1f);
+            long dur = bottomAnchored ? 150L : 120L;
+            MotionSpec.animateWindowDim(dialog != null ? dialog.getWindow() : null, baseDim, 0f, dur, MotionSpec.EMPHASIZED_ACCEL);
+            float dy = bottomAnchored
+                    ? (Math.max(getHeight(), ThemeHelper.dp(getContext(), 280f)) + ThemeHelper.dp(getContext(), 72f))
+                    : ThemeHelper.dp(getContext(), 20f);
+            float endScale = bottomAnchored ? 1f : 0.92f;
             animate().cancel();
             animate()
                     .translationY(dy)
                     .scaleX(endScale)
                     .scaleY(endScale)
-                    .alpha(0f)
-                    .setDuration(165L)
+                    .setDuration(dur)
                     .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
-                    .withEndAction(onDone)
+                    .withLayer()
+                    .withEndAction(() -> {
+                        setVisibility(View.INVISIBLE);
+                        if (onDone != null) onDone.run();
+                    })
                     .start();
         }
 
         private void animateDismissOut(float h, float vy) {
             dismissing = true;
-            long dur = vy > 2000f ? 135L : 185L;
-            updateWindowDim(0f);
+            long dur = vy > 2000f ? 115L : 150L;
+            float curDim = baseDim * Math.max(0f, 1f - Math.min(1f, dragY / (h * 0.85f)) * 0.85f);
+            MotionSpec.animateWindowDim(dialog != null ? dialog.getWindow() : null, curDim, 0f, dur, MotionSpec.EMPHASIZED_ACCEL);
+            setAlpha(1f);
             animate()
-                    .translationY(h * 0.92f)
-                    .scaleX(0.84f)
-                    .scaleY(0.84f)
-                    .alpha(0f)
+                    .translationY(h + ThemeHelper.dp(getContext(), 72f))
+                    .scaleX(0.96f)
+                    .scaleY(0.96f)
                     .setDuration(dur)
                     .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                    .withLayer()
                     .withEndAction(() -> {
+                        setVisibility(View.INVISIBLE);
                         try {
                             if (dialog != null && dialog.isShowing()) dialog.dismiss();
                         } catch (Throwable ignored) {}

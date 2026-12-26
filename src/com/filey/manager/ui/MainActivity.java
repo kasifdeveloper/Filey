@@ -863,7 +863,7 @@ public class MainActivity extends BaseFileyActivity
     // ==================== INSTANT FTS4 SEARCH OVERLAY ====================
 
     private void openSearchOverlay() {
-        MotionSpec.slideInFromBottom(searchOverlay, 18f, MotionSpec.DUR_SHORT);
+        MotionSpec.slideInOpaqueFromBottom(searchOverlay, 0f, 175L);
         etSearch.requestFocus();
         showKeyboard(etSearch);
         renderSearchEmptyContent();
@@ -872,7 +872,7 @@ public class MainActivity extends BaseFileyActivity
     private void closeSearchOverlay() {
         hideKeyboard(etSearch);
         etSearch.setText("");
-        MotionSpec.slideOutToBottom(searchOverlay, 14f, 160L);
+        MotionSpec.slideOutOpaqueToBottom(searchOverlay, 0f, 145L, null);
     }
 
     private void setupSearch() {
@@ -1151,37 +1151,79 @@ public class MainActivity extends BaseFileyActivity
         refreshRecentsFast();
     }
 
+    private View currentActivePane;
+
     private void prepareInWindowHostVisible() {
         if (inWindowHost == null) return;
         inWindowHost.animate().cancel();
         inWindowHost.setAlpha(1f);
+        inWindowHost.setTranslationX(0f);
         inWindowHost.setTranslationY(0f);
         inWindowHost.setVisibility(View.VISIBLE);
     }
 
-    private void animatePaneEnter(View paneView) {
-        if (paneView == null) return;
-        paneView.animate().cancel();
-        if (MotionSpec.isReducedMotion(this)) {
-            paneView.setAlpha(1f);
-            paneView.setTranslationY(0f);
-            paneView.setScaleX(1f);
-            paneView.setScaleY(1f);
-            return;
+    private void notifyInactivePaneControllers(View keepPane) {
+        if (folderPane != null && folderPane.getView() != keepPane) folderPane.onHide();
+        if (appsPane != null && appsPane.getView() != keepPane) appsPane.onHide();
+        if (trashPane != null && trashPane.getView() != keepPane) trashPane.onHide();
+        if (cleanReviewPane != null && cleanReviewPane.getView() != keepPane) cleanReviewPane.onHide();
+        if (settingsPane != null && settingsPane.getView() != keepPane) settingsPane.onHide();
+        if (appearancePane != null && appearancePane.getView() != keepPane) appearancePane.onHide();
+    }
+
+    private void hidePaneIfOther(View pane, View keepA, View keepB) {
+        if (pane != null && pane != keepA && pane != keepB) {
+            pane.animate().cancel();
+            pane.setTranslationX(0f);
+            pane.setTranslationY(0f);
+            pane.setAlpha(1f);
+            pane.setVisibility(View.GONE);
         }
-        paneView.setAlpha(0f);
-        paneView.setTranslationY(ThemeHelper.dp(this, 18f));
-        paneView.setScaleX(0.985f);
-        paneView.setScaleY(0.985f);
-        paneView.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(230L)
-                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                .setListener(null)
-                .start();
+    }
+
+    private void hideInactivePaneViews(View keepA, View keepB) {
+        if (cleanPane != null) hidePaneIfOther(cleanPane.getView(), keepA, keepB);
+        if (storagePane != null) hidePaneIfOther(storagePane.getView(), keepA, keepB);
+        if (folderPane != null) hidePaneIfOther(folderPane.getView(), keepA, keepB);
+        if (appsPane != null) hidePaneIfOther(appsPane.getView(), keepA, keepB);
+        if (trashPane != null) hidePaneIfOther(trashPane.getView(), keepA, keepB);
+        if (cleanReviewPane != null) hidePaneIfOther(cleanReviewPane.getView(), keepA, keepB);
+        if (settingsPane != null) hidePaneIfOther(settingsPane.getView(), keepA, keepB);
+        if (appearancePane != null) hidePaneIfOther(appearancePane.getView(), keepA, keepB);
+        if (destPickerPane != null) hidePaneIfOther(destPickerPane.getView(), keepA, keepB);
+    }
+
+    private void showInWindowPane(View targetPane) {
+        if (inWindowHost == null || targetPane == null) return;
+        final View prevPane = (inWindowHost.getVisibility() == View.VISIBLE
+                && currentActivePane != null
+                && currentActivePane != targetPane
+                && currentActivePane.getVisibility() == View.VISIBLE)
+                ? currentActivePane : null;
+        notifyInactivePaneControllers(targetPane);
+        hideInactivePaneViews(targetPane, prevPane);
+        prepareInWindowHostVisible();
+        currentActivePane = targetPane;
+        targetPane.bringToFront();
+        if (prevPane != null && !MotionSpec.isReducedMotion(this)) {
+            float pw = prevPane.getWidth() > 0 ? prevPane.getWidth() : getResources().getDisplayMetrics().widthPixels;
+            prevPane.animate().cancel();
+            prevPane.setTranslationX(0f);
+            prevPane.animate()
+                    .translationX(-pw * 0.20f)
+                    .setDuration(185L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .withLayer()
+                    .start();
+        }
+        MotionSpec.slideInOpaqueFromRight(targetPane, 185L, () -> {
+            if (prevPane != null && prevPane != currentActivePane) {
+                prevPane.animate().cancel();
+                prevPane.setVisibility(View.GONE);
+                prevPane.setTranslationX(0f);
+                prevPane.setAlpha(1f);
+            }
+        });
     }
 
     private void ensureFolderPane() {
@@ -1194,6 +1236,7 @@ public class MainActivity extends BaseFileyActivity
     }
 
     private void hideAllInWindowPanes() {
+        currentActivePane = null;
         if (cleanPane != null) cleanPane.getView().setVisibility(View.GONE);
         if (storagePane != null) storagePane.getView().setVisibility(View.GONE);
         if (folderPane != null) { folderPane.onHide(); folderPane.getView().setVisibility(View.GONE); }
@@ -1210,11 +1253,8 @@ public class MainActivity extends BaseFileyActivity
         folderReturnTab = (activeTab == TAB_STORAGE) ? TAB_STORAGE : TAB_HOME;
         activeTab = TAB_FOLDER;
         ensureFolderPane();
-        hideAllInWindowPanes();
-        prepareInWindowHostVisible();
         if (folderPane != null) {
-            folderPane.getView().setVisibility(View.VISIBLE);
-            animatePaneEnter(folderPane.getView());
+            showInWindowPane(folderPane.getView());
         }
     }
 
@@ -1228,10 +1268,7 @@ public class MainActivity extends BaseFileyActivity
             inWindowHost.addView(appsPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        hideAllInWindowPanes();
-        prepareInWindowHostVisible();
-        appsPane.getView().setVisibility(View.VISIBLE);
-        animatePaneEnter(appsPane.getView());
+        showInWindowPane(appsPane.getView());
         appsPane.onShow();
     }
 
@@ -1257,10 +1294,7 @@ public class MainActivity extends BaseFileyActivity
             inWindowHost.addView(trashPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        hideAllInWindowPanes();
-        prepareInWindowHostVisible();
-        trashPane.getView().setVisibility(View.VISIBLE);
-        animatePaneEnter(trashPane.getView());
+        showInWindowPane(trashPane.getView());
         trashPane.onShow();
     }
 
@@ -1287,10 +1321,7 @@ public class MainActivity extends BaseFileyActivity
             inWindowHost.addView(cleanReviewPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        hideAllInWindowPanes();
-        prepareInWindowHostVisible();
-        cleanReviewPane.getView().setVisibility(View.VISIBLE);
-        animatePaneEnter(cleanReviewPane.getView());
+        showInWindowPane(cleanReviewPane.getView());
         cleanReviewPane.open(type, title);
     }
 
@@ -1314,10 +1345,7 @@ public class MainActivity extends BaseFileyActivity
             inWindowHost.addView(settingsPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        hideAllInWindowPanes();
-        prepareInWindowHostVisible();
-        settingsPane.getView().setVisibility(View.VISIBLE);
-        animatePaneEnter(settingsPane.getView());
+        showInWindowPane(settingsPane.getView());
         settingsPane.onShow();
     }
 
@@ -1330,10 +1358,7 @@ public class MainActivity extends BaseFileyActivity
             inWindowHost.addView(appearancePane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        hideAllInWindowPanes();
-        prepareInWindowHostVisible();
-        appearancePane.getView().setVisibility(View.VISIBLE);
-        animatePaneEnter(appearancePane.getView());
+        showInWindowPane(appearancePane.getView());
         appearancePane.onShow();
     }
 
@@ -1356,10 +1381,7 @@ public class MainActivity extends BaseFileyActivity
             inWindowHost.addView(destPickerPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        hideAllInWindowPanes();
-        prepareInWindowHostVisible();
-        destPickerPane.getView().setVisibility(View.VISIBLE);
-        animatePaneEnter(destPickerPane.getView());
+        showInWindowPane(destPickerPane.getView());
         destPickerPane.open(paths, isMove, totalBytes);
     }
 
@@ -1370,7 +1392,10 @@ public class MainActivity extends BaseFileyActivity
             activeTab = TAB_FOLDER;
             hideAllInWindowPanes();
             prepareInWindowHostVisible();
+            currentActivePane = folderPane.getView();
             folderPane.getView().setVisibility(View.VISIBLE);
+            folderPane.getView().setTranslationX(0f);
+            folderPane.getView().setAlpha(1f);
             folderPane.refreshActiveList();
         } else if (backTarget == TAB_CLEAN) {
             openInWindowTab(TAB_CLEAN);
@@ -1443,10 +1468,7 @@ public class MainActivity extends BaseFileyActivity
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
             cleanDirty = false;
-            hideAllInWindowPanes();
-            prepareInWindowHostVisible();
-            cleanPane.getView().setVisibility(View.VISIBLE);
-            animatePaneEnter(cleanPane.getView());
+            showInWindowPane(cleanPane.getView());
             cleanPane.onShow();
         } else if (tab == TAB_STORAGE) {
             if (storagePane == null) {
@@ -1462,37 +1484,29 @@ public class MainActivity extends BaseFileyActivity
                 inWindowHost.addView(storagePane.getView(), new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
-            hideAllInWindowPanes();
-            prepareInWindowHostVisible();
-            storagePane.getView().setVisibility(View.VISIBLE);
-            animatePaneEnter(storagePane.getView());
+            showInWindowPane(storagePane.getView());
             storagePane.onShow();
         }
     }
 
     private void closeInWindowTab() {
         activeTab = TAB_HOME;
+        currentActivePane = null;
         if (inWindowHost != null && inWindowHost.getVisibility() == View.VISIBLE) {
-            inWindowHost.animate().cancel();
-            inWindowHost.animate()
-                    .alpha(0f)
-                    .translationY(ThemeHelper.dp(this, 14f))
-                    .setDuration(170L)
-                    .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
-                    .withEndAction(() -> {
-                        if (activeTab == TAB_HOME) {
-                            hideAllInWindowPanes();
-                            inWindowHost.setVisibility(View.GONE);
-                            inWindowHost.setAlpha(1f);
-                            inWindowHost.setTranslationY(0f);
-                            if (homeDirty) {
-                                homeDirty = false;
-                                lastDashboardRefreshMs = System.currentTimeMillis();
-                                refreshDashboard();
-                            }
-                        }
-                    })
-                    .start();
+            MotionSpec.slideOutOpaqueToRight(inWindowHost, 160L, () -> {
+                if (activeTab == TAB_HOME) {
+                    hideAllInWindowPanes();
+                    inWindowHost.setVisibility(View.GONE);
+                    inWindowHost.setAlpha(1f);
+                    inWindowHost.setTranslationX(0f);
+                    inWindowHost.setTranslationY(0f);
+                    if (homeDirty) {
+                        homeDirty = false;
+                        lastDashboardRefreshMs = System.currentTimeMillis();
+                        refreshDashboard();
+                    }
+                }
+            });
         } else {
             hideAllInWindowPanes();
             if (inWindowHost != null) inWindowHost.setVisibility(View.GONE);
@@ -1558,62 +1572,21 @@ public class MainActivity extends BaseFileyActivity
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
         imageOverlayHost.setVisibility(View.VISIBLE);
-        v.animate().cancel();
-        v.setTranslationY(0f);
-        v.setVisibility(View.VISIBLE);
         v.bringToFront();
         v.requestApplyInsets();
-        if (MotionSpec.isReducedMotion(this)) {
-            v.setAlpha(1f);
-            v.setScaleX(1f);
-            v.setScaleY(1f);
-            return;
-        }
-        v.setAlpha(0f);
-        v.setScaleX(0.96f);
-        v.setScaleY(0.96f);
-        v.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(MotionSpec.DUR_SHORT)
-                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                .start();
+        MotionSpec.slideInOpaqueFromBottom(v, 0f, 180L);
     }
 
     private void hideViewerOverlayView(View v) {
         if (v == null) return;
-        v.animate().cancel();
-        if (MotionSpec.isReducedMotion(this)) {
-            v.setVisibility(View.GONE);
-            v.setAlpha(1f);
+        MotionSpec.slideOutOpaqueToBottom(v, 0f, 150L, () -> {
             v.setScaleX(1f);
             v.setScaleY(1f);
-            v.setTranslationY(0f);
             if (imageOverlayHost != null && !isAnyViewerOverlayShowing()) {
                 imageOverlayHost.setVisibility(View.GONE);
                 ThemeHelper.applySystemBars(this);
             }
-            return;
-        }
-        v.animate()
-                .alpha(0f)
-                .scaleX(0.96f)
-                .scaleY(0.96f)
-                .setDuration(160L)
-                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
-                .withEndAction(() -> {
-                    v.setVisibility(View.GONE);
-                    v.setAlpha(1f);
-                    v.setScaleX(1f);
-                    v.setScaleY(1f);
-                    v.setTranslationY(0f);
-                    if (imageOverlayHost != null && !isAnyViewerOverlayShowing()) {
-                        imageOverlayHost.setVisibility(View.GONE);
-                        ThemeHelper.applySystemBars(this);
-                    }
-                })
-                .start();
+        });
     }
 
     @Override
@@ -1698,11 +1671,11 @@ public class MainActivity extends BaseFileyActivity
                                        boolean playing, boolean hasNext, int posMs, int durMs) {
         if (audioMiniPlayer == null) return;
         if (!active) {
-            MotionSpec.slideOutToBottom(audioMiniPlayer, 22f, 170L);
+            MotionSpec.slideOutOpaqueToBottom(audioMiniPlayer, 72f, 170L, null);
             return;
         }
         if (audioMiniPlayer.getVisibility() != View.VISIBLE) {
-            MotionSpec.slideInFromBottom(audioMiniPlayer, 26f, MotionSpec.DUR_MEDIUM);
+            MotionSpec.slideInOpaqueFromBottom(audioMiniPlayer, 72f, 220L);
         }
         int accent = AccentPalette.getAccentColor(this);
         if (btnMiniPlayWrap != null && btnMiniPlayWrap.getBackground() != null) {

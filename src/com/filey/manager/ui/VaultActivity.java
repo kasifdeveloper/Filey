@@ -346,7 +346,7 @@ public class VaultActivity extends BaseFileyActivity {
             if (searchBar.getVisibility() == View.VISIBLE) {
                 closeSearchBar();
             } else {
-                MotionSpec.slideInFromTop(searchBar, 14f, MotionSpec.DUR_SHORT);
+                MotionSpec.slideInOpaqueFromTop(searchBar, 56f, 180L);
                 etSearch.requestFocus();
                 InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT);
@@ -383,9 +383,10 @@ public class VaultActivity extends BaseFileyActivity {
                 }
                 if (gvVault != null && gvVault.getVisibility() == View.VISIBLE) {
                     gvVault.animate().cancel();
-                    gvVault.setAlpha(0.45f);
-                    gvVault.animate().alpha(1f)
-                            .setDuration(180L)
+                    gvVault.setAlpha(1f);
+                    gvVault.setTranslationY(ThemeHelper.dp(this, 8f));
+                    gvVault.animate().translationY(0f)
+                            .setDuration(170L)
                             .setInterpolator(MotionSpec.EMPHASIZED_DECEL).start();
                 }
             }
@@ -533,7 +534,7 @@ public class VaultActivity extends BaseFileyActivity {
     private void closeSearchBar() {
         etSearch.setText("");
         searchQuery = "";
-        MotionSpec.slideOutToTop(searchBar, 12f, 160L);
+        MotionSpec.slideOutOpaqueToTop(searchBar, 56f, 160L);
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(etSearch.getWindowToken(), 0);
         applyFilterAndSort();
@@ -607,8 +608,9 @@ public class VaultActivity extends BaseFileyActivity {
                         }
                         if (gvVault != null && gvVault.getVisibility() == View.VISIBLE) {
                             gvVault.animate().cancel();
-                            gvVault.setAlpha(0.55f);
-                            gvVault.animate().alpha(1f)
+                            gvVault.setAlpha(1f);
+                            gvVault.setTranslationY(ThemeHelper.dp(VaultActivity.this, 8f));
+                            gvVault.animate().translationY(0f)
                                     .setDuration(160L)
                                     .setInterpolator(MotionSpec.EMPHASIZED_DECEL).start();
                         }
@@ -636,8 +638,10 @@ public class VaultActivity extends BaseFileyActivity {
     private void exitSelectionMode() {
         selectionMode = false;
         selectedIds.clear();
-        MotionSpec.slideOutToTop(selectionBar, 12f, 150L);
-        MotionSpec.fadeIn(appBar, MotionSpec.DUR_SHORT);
+        MotionSpec.slideOutOpaqueToTop(selectionBar, 56f, 150L);
+        appBar.animate().cancel();
+        appBar.setAlpha(1f);
+        appBar.setVisibility(View.VISIBLE);
         fabHiddenByScroll = false;
         if (btnFabAdd != null) {
             btnFabAdd.setTranslationY(0f);
@@ -650,7 +654,7 @@ public class VaultActivity extends BaseFileyActivity {
         boolean entering = selectionBar.getVisibility() != View.VISIBLE;
         appBar.setVisibility(View.GONE);
         if (entering) {
-            MotionSpec.slideInFromTop(selectionBar, 14f, MotionSpec.DUR_SHORT);
+            MotionSpec.slideInOpaqueFromTop(selectionBar, 56f, 180L);
             MotionSpec.popOutGone(btnFabAdd, 150L);
         } else {
             selectionBar.setVisibility(View.VISIBLE);
@@ -866,23 +870,14 @@ public class VaultActivity extends BaseFileyActivity {
                     : (authPanelMode == AUTH_PIN ? pinPanel : patternPanel);
             if (incoming != null) {
                 incoming.animate().cancel();
-                float dx = ThemeHelper.dp(this, 20f) * slideDir;
-                incoming.setAlpha(0f);
+                float dx = ThemeHelper.dp(this, 28f) * slideDir;
+                incoming.setAlpha(1f);
                 incoming.setTranslationX(dx);
                 incoming.animate()
-                        .alpha(1f)
                         .translationX(0f)
-                        .setDuration(220L)
+                        .setDuration(210L)
                         .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                         .setListener(null)
-                        .start();
-            }
-            if (tvLockTitle != null) {
-                tvLockTitle.animate().cancel();
-                tvLockTitle.setAlpha(0.35f);
-                tvLockTitle.animate().alpha(1f)
-                        .setDuration(180L)
-                        .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                         .start();
             }
         }
@@ -1177,49 +1172,30 @@ public class VaultActivity extends BaseFileyActivity {
                     .start();
         }
         lockContainer.animate().cancel();
-        lockContainer.animate()
-                .alpha(0f)
-                .scaleX(1.05f)
-                .scaleY(1.05f)
-                .setDuration(200L)
-                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
-                .setListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        lockContainer.setVisibility(View.GONE);
-                        lockContainer.setAlpha(1f);
-                        lockContainer.setScaleX(1f);
-                        lockContainer.setScaleY(1f);
-                        lockContainer.animate().setListener(null);
-                    }
-                })
-                .start();
-
-        contentsContainer.animate().cancel();
-        contentsContainer.setVisibility(View.VISIBLE);
-        contentsContainer.setAlpha(0f);
-        contentsContainer.setTranslationY(ThemeHelper.dp(this, 18f));
-        contentsContainer.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(MotionSpec.DUR_MEDIUM)
-                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                .setListener(null)
-                .start();
+        lockContainer.setAlpha(1f);
+        contentsContainer.bringToFront();
+        MotionSpec.slideInOpaqueFromRight(contentsContainer, 185L, () -> {
+            if (unlocked) {
+                lockContainer.setVisibility(View.GONE);
+                lockContainer.setAlpha(1f);
+                lockContainer.setScaleX(1f);
+                lockContainer.setScaleY(1f);
+                lockContainer.setTranslationX(0f);
+            }
+        });
 
         if (!selectionMode && btnFabAdd != null) {
             btnFabAdd.animate().cancel();
             btnFabAdd.setVisibility(View.VISIBLE);
             btnFabAdd.setTranslationY(0f);
-            btnFabAdd.setAlpha(0f);
-            btnFabAdd.setScaleX(0.82f);
-            btnFabAdd.setScaleY(0.82f);
+            btnFabAdd.setAlpha(1f);
+            btnFabAdd.setScaleX(0.86f);
+            btnFabAdd.setScaleY(0.86f);
             btnFabAdd.animate()
-                    .alpha(1f)
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setStartDelay(90L)
-                    .setDuration(MotionSpec.DUR_MEDIUM)
+                    .setStartDelay(100L)
+                    .setDuration(MotionSpec.DUR_SHORT)
                     .setInterpolator(MotionSpec.SPRING_SOFT)
                     .setListener(null)
                     .start();
@@ -1236,33 +1212,15 @@ public class VaultActivity extends BaseFileyActivity {
             return;
         }
         contentsContainer.animate().cancel();
-        contentsContainer.animate()
-                .alpha(0f)
-                .setDuration(160L)
-                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
-                .setListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        contentsContainer.setVisibility(View.GONE);
-                        contentsContainer.setAlpha(1f);
-                        contentsContainer.animate().setListener(null);
-                    }
-                })
-                .start();
-
-        lockContainer.animate().cancel();
-        lockContainer.setVisibility(View.VISIBLE);
-        lockContainer.setAlpha(0f);
-        lockContainer.setScaleX(0.96f);
-        lockContainer.setScaleY(0.96f);
-        lockContainer.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(220L)
-                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                .setListener(null)
-                .start();
+        contentsContainer.setAlpha(1f);
+        lockContainer.bringToFront();
+        MotionSpec.slideInOpaqueFromRight(lockContainer, 170L, () -> {
+            if (!unlocked) {
+                contentsContainer.setVisibility(View.GONE);
+                contentsContainer.setAlpha(1f);
+                contentsContainer.setTranslationX(0f);
+            }
+        });
     }
 
     @Override

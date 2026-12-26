@@ -19,7 +19,7 @@ public class SplashActivity extends BaseFileyActivity {
                 ? MainActivity.class
                 : PermissionActivity.class;
         startActivity(new Intent(this, target));
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        overridePendingTransition(0, 0);
         finish();
     };
 
@@ -29,17 +29,16 @@ public class SplashActivity extends BaseFileyActivity {
         setContentView(R.layout.activity_splash);
 
         View group = findViewById(R.id.splash_brand_group);
-        if (!MotionSpec.isReducedMotion(this)) {
-            group.setAlpha(0f);
-            group.setTranslationY(ThemeHelper.dp(this, 12f));
-            group.setScaleX(0.94f);
-            group.setScaleY(0.94f);
+        if (group != null && !MotionSpec.isReducedMotion(this)) {
+            group.setAlpha(1f);
+            group.setTranslationY(ThemeHelper.dp(this, 8f));
+            group.setScaleX(0.96f);
+            group.setScaleY(0.96f);
             group.animate()
-                    .alpha(1f)
                     .translationY(0f)
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setDuration(280L)
+                    .setDuration(240L)
                     .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                     .start();
         }

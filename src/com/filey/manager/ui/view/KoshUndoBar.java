@@ -105,13 +105,13 @@ public final class KoshUndoBar {
             host.addView(bar, lp);
             activeBarRef = new WeakReference<>(bar);
 
-            bar.setAlpha(0f);
-            bar.setTranslationY(ThemeHelper.dp(activity, 24f));
+            bar.setAlpha(1f);
+            bar.setTranslationY(ThemeHelper.dp(activity, 120f));
             bar.animate()
-                    .alpha(1f)
                     .translationY(0f)
-                    .setDuration(220L)
+                    .setDuration(175L)
                     .setInterpolator(EASE)
+                    .withLayer()
                     .start();
 
             activeDismissTask = () -> dismissBar(bar, true);
@@ -141,11 +141,12 @@ public final class KoshUndoBar {
         if (activeBarRef.get() == bar) activeBarRef.clear();
         bar.animate().cancel();
         if (animate) {
+            bar.setAlpha(1f);
             bar.animate()
-                    .alpha(0f)
-                    .translationY(20f)
-                    .setDuration(180L)
+                    .translationY(ThemeHelper.dp(bar.getContext(), 120f))
+                    .setDuration(145L)
                     .setInterpolator(EASE)
+                    .withLayer()
                     .withEndAction(() -> {
                         if (bar.getParent() instanceof ViewGroup) {
                             ((ViewGroup) bar.getParent()).removeView(bar);

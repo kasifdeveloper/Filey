@@ -635,7 +635,7 @@ public class PdfOverlayController {
     private void openPdfSearch() {
         if (pdfSearchBar == null || etPdfSearch == null) return;
         pdfSearchOpen = true;
-        MotionSpec.slideInFromTop(pdfSearchBar, 14f, MotionSpec.DUR_SHORT);
+        MotionSpec.slideInOpaqueFromTop(pdfSearchBar, 56f, 180L);
         etPdfSearch.requestFocus();
         try {
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
@@ -661,7 +661,7 @@ public class PdfOverlayController {
                 if (imm != null) imm.hideSoftInputFromWindow(etPdfSearch.getWindowToken(), 0);
             } catch (Throwable ignored) {}
         }
-        MotionSpec.slideOutToTop(pdfSearchBar, 12f, 150L);
+        MotionSpec.slideOutOpaqueToTop(pdfSearchBar, 56f, 150L);
     }
 
     private void runPdfSearchNow(final String query) {
@@ -1348,9 +1348,9 @@ public class PdfOverlayController {
         btnSaveCopy.setVisibility(enabled ? View.VISIBLE : View.GONE);
         if (enabled) {
             MotionSpec.popOutGone(btnEditFab, 150L);
-            MotionSpec.slideInFromBottom(markupBar, 18f, MotionSpec.DUR_SHORT);
+            MotionSpec.slideInOpaqueFromBottom(markupBar, 68f, 180L);
         } else {
-            MotionSpec.slideOutToBottom(markupBar, 16f, 160L);
+            MotionSpec.slideOutOpaqueToBottom(markupBar, 68f, 160L, null);
             MotionSpec.popIn(btnEditFab, MotionSpec.DUR_SHORT);
         }
         applyReadingMode();

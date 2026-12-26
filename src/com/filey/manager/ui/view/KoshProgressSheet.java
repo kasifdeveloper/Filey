@@ -229,26 +229,26 @@ public final class KoshProgressSheet {
         Window w = dialog.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setWindowAnimations(0);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.BOTTOM);
             WindowManager.LayoutParams lp = w.getAttributes();
-            lp.dimAmount = 0.52f;
+            lp.dimAmount = MotionSpec.isReducedMotion(activity) ? 0.52f : 0f;
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
 
         if (!MotionSpec.isReducedMotion(activity)) {
-            card.setTranslationY(ThemeHelper.dp(activity, 32));
-            card.setAlpha(0f);
-            card.setScaleX(0.97f);
-            card.setScaleY(0.97f);
+            card.setAlpha(1f);
+            card.setScaleX(1f);
+            card.setScaleY(1f);
+            card.setTranslationY(ThemeHelper.dp(activity, 220));
+            MotionSpec.animateWindowDim(w, 0f, 0.52f, 185L, MotionSpec.EMPHASIZED_DECEL);
             card.animate()
                     .translationY(0f)
-                    .alpha(1f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(240L)
+                    .setDuration(185L)
                     .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .withLayer()
                     .start();
         }
     }
@@ -418,12 +418,18 @@ public final class KoshProgressSheet {
             return;
         }
         cardView.animate().cancel();
+        cardView.setAlpha(1f);
+        float outY = Math.max(cardView.getHeight(), ThemeHelper.dp(activity, 220)) + ThemeHelper.dp(activity, 72);
+        MotionSpec.animateWindowDim(dialog.getWindow(), 0.52f, 0f, 145L, MotionSpec.EMPHASIZED_ACCEL);
         cardView.animate()
-                .translationY(ThemeHelper.dp(activity, 24))
-                .alpha(0f)
-                .setDuration(150L)
+                .translationY(outY)
+                .setDuration(145L)
                 .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
-                .withEndAction(this::dismissImmediately)
+                .withLayer()
+                .withEndAction(() -> {
+                    cardView.setVisibility(View.INVISIBLE);
+                    dismissImmediately();
+                })
                 .start();
     }
 

@@ -307,16 +307,16 @@ public class TrashPaneController {
         if (selectionMode && selCount > 0) {
             btnEmptyAll.setVisibility(View.GONE);
             if (barMultiActions.getVisibility() != View.VISIBLE) {
-                MotionSpec.slideInFromBottom(barMultiActions, 18f, MotionSpec.DUR_SHORT);
+                MotionSpec.slideInOpaqueFromBottom(barMultiActions, 64f, 180L);
             }
             btnRestoreSel.setText("Restore (" + selCount + ")");
             btnDeleteSel.setText("Delete (" + selCount + ")");
         } else {
             if (barMultiActions.getVisibility() == View.VISIBLE) {
-                MotionSpec.slideOutToBottom(barMultiActions, 14f, 150L);
+                MotionSpec.slideOutOpaqueToBottom(barMultiActions, 64f, 150L, null);
             }
             if (btnEmptyAll.getVisibility() != View.VISIBLE) {
-                MotionSpec.fadeIn(btnEmptyAll, MotionSpec.DUR_SHORT);
+                btnEmptyAll.setAlpha(1f); btnEmptyAll.setVisibility(View.VISIBLE);
             }
             if (totalCount == 0) {
                 btnEmptyAll.setText("Empty trash");

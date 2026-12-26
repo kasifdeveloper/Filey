@@ -511,6 +511,7 @@ public final class FileRenameHelper {
     private static Dialog createDialogShell(Activity a) {
         Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (d.getWindow() != null) d.getWindow().setWindowAnimations(0);
         d.setCancelable(true);
         d.setCanceledOnTouchOutside(true);
         return d;

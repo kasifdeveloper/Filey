@@ -124,9 +124,9 @@ public final class VaultImageOverlay {
             if (!showing || closing) return;
             chromeVisible = !chromeVisible;
             if (chromeVisible) {
-                MotionSpec.slideInFromTop(topBar, 12f, 180L);
+                MotionSpec.slideInOpaqueFromTop(topBar, 56f, 180L);
             } else {
-                MotionSpec.slideOutToTop(topBar, 12f, 150L);
+                MotionSpec.slideOutOpaqueToTop(topBar, 56f, 150L);
             }
             ThemeHelper.setImmersiveFullscreen(activity, !chromeVisible);
         });
@@ -159,15 +159,15 @@ public final class VaultImageOverlay {
                 if (!showing || closing) return;
                 closing = true;
                 ThemeHelper.setImmersiveFullscreen(activity, false);
-                float targetY = Math.max(rootView.getHeight() * 0.45f, currentDy + ThemeHelper.dp(activity, 140f));
-                long dur = velocityY > 2200f ? 110L : 145L;
+                float targetY = Math.max(rootView.getHeight(), currentDy + ThemeHelper.dp(activity, 260f));
+                long dur = velocityY > 2200f ? 120L : 160L;
                 backdropDrawable.setAlpha(0);
-                topBar.animate().alpha(0f).setDuration(85L).start();
+                topBar.setVisibility(View.GONE);
+                pagerView.setAlpha(1f);
                 pagerView.animate()
                         .translationY(targetY)
-                        .scaleX(0.72f)
-                        .scaleY(0.72f)
-                        .alpha(0f)
+                        .scaleX(0.84f)
+                        .scaleY(0.84f)
                         .setDuration(dur)
                         .setInterpolator(decel)
                         .withEndAction(VaultImageOverlay.this::finishCloseCleanup)
@@ -216,27 +216,17 @@ public final class VaultImageOverlay {
         if (bottomBar != null) bottomBar.setVisibility(View.GONE);
 
         pagerView.setTranslationY(0f);
-        boolean reduced = MotionSpec.isReducedMotion(activity);
-        pagerView.setScaleX(reduced ? 1f : 0.94f);
-        pagerView.setScaleY(reduced ? 1f : 0.94f);
-        pagerView.setAlpha(reduced ? 1f : 0.6f);
-        if (!reduced) topBar.setAlpha(0f);
+        pagerView.setScaleX(1f);
+        pagerView.setScaleY(1f);
+        pagerView.setAlpha(1f);
+        topBar.setTranslationY(0f);
 
-        rootView.setVisibility(View.VISIBLE);
         hostContainer.setVisibility(View.VISIBLE);
         applyDarkSystemBarIcons(true);
         loadCurrentFresh();
 
-        if (!reduced) {
-            topBar.animate().alpha(1f).setDuration(180L).setInterpolator(MotionSpec.EMPHASIZED_DECEL).start();
-            pagerView.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .alpha(1f)
-                    .setDuration(MotionSpec.DUR_SHORT)
-                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                    .start();
-        }
+        rootView.setVisibility(View.GONE);
+        MotionSpec.slideInOpaqueFromBottom(rootView, 0f, 180L);
     }
 
     public void close() {
@@ -247,15 +237,7 @@ public final class VaultImageOverlay {
             finishCloseCleanup();
             return;
         }
-        topBar.animate().alpha(0f).setDuration(130L).setInterpolator(MotionSpec.EMPHASIZED_ACCEL).start();
-        pagerView.animate()
-                .scaleX(0.93f)
-                .scaleY(0.93f)
-                .alpha(0f)
-                .setDuration(170L)
-                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
-                .withEndAction(this::finishCloseCleanup)
-                .start();
+        MotionSpec.slideOutOpaqueToBottom(rootView, 0f, 150L, this::finishCloseCleanup);
     }
 
     public void closeImmediate() {
@@ -274,6 +256,9 @@ public final class VaultImageOverlay {
             activeDecodeFuture.cancel(true);
             activeDecodeFuture = null;
         }
+        rootView.animate().cancel();
+        rootView.setTranslationY(0f);
+        rootView.setAlpha(1f);
         rootView.setVisibility(View.GONE);
         hostContainer.setVisibility(View.GONE);
         pagerView.setTranslationY(0f);

@@ -402,10 +402,11 @@ public final class KoshDialog {
         Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setWindowAnimations(0);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
             WindowManager.LayoutParams lp = w.getAttributes();
-            lp.dimAmount = baseDim;
+            lp.dimAmount = MotionSpec.isReducedMotion(a) ? baseDim : 0f;
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
@@ -414,18 +415,19 @@ public final class KoshDialog {
             d.show();
             return;
         }
-        swipeHost.setTranslationY(ThemeHelper.dp(a, 20));
-        swipeHost.setScaleX(0.92f);
-        swipeHost.setScaleY(0.92f);
-        swipeHost.setAlpha(0f);
+        swipeHost.setAlpha(1f);
+        swipeHost.setTranslationY(ThemeHelper.dp(a, 14));
+        swipeHost.setScaleX(0.94f);
+        swipeHost.setScaleY(0.94f);
         d.show();
+        MotionSpec.animateWindowDim(w, 0f, baseDim, 170L, MotionSpec.EMPHASIZED_DECEL);
         swipeHost.animate()
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .alpha(1f)
-                .setDuration(240L)
+                .setDuration(170L)
                 .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .withLayer()
                 .start();
     }
 }

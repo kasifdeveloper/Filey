@@ -17,6 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.GridView;
@@ -49,6 +50,7 @@ import com.filey.manager.service.FileTaskService;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FileRouter;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -575,12 +577,11 @@ public class FolderActivity extends BaseFileyActivity implements FileTaskService
         if (target == null) return;
         float shift = ThemeHelper.dp(this, 14) * (navDir > 0 ? 1f : -1f);
         target.animate().cancel();
-        target.setAlpha(0.86f);
+        target.setAlpha(1f);
         target.setTranslationX(shift);
         target.animate()
-                .alpha(1f)
                 .translationX(0f)
-                .setDuration(130)
+                .setDuration(150)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
                 .start();
     }
@@ -634,23 +635,26 @@ public class FolderActivity extends BaseFileyActivity implements FileTaskService
 
     private void commitDirectoryFrame(String targetPath, String targetTitle, List<FileItem> list,
                                       Set<String> favPaths, int navDir) {
-        currentPath = targetPath;
-        if (targetTitle != null) tvTitle.setText(targetTitle);
-        btnNewFolder.setVisibility(isWritableDirectory() ? View.VISIBLE : View.GONE);
-        updateBreadcrumbs();
-        updatePasteBar();
-        hideFolderTabs();
-        adapter.setFavoritePaths(favPaths);
-        allUnfilteredItems = list;
-        if (folderSearchOpen && !folderSearchQuery.isEmpty()) {
-            applyCurrentSearchAndTabFilter(false);
-        } else {
-            currentItems = list;
-            adapter.setItems(list);
-            tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-        }
-        restoreScrollPosition(targetPath, navDir);
-        playDirectionalGlide(navDir);
+        ViewGroup listHost = (lvFiles != null && lvFiles.getParent() instanceof ViewGroup)
+                ? (ViewGroup) lvFiles.getParent() : null;
+        MotionSpec.playOpaqueDrillTransition(listHost, navDir, () -> {
+            currentPath = targetPath;
+            if (targetTitle != null) tvTitle.setText(targetTitle);
+            btnNewFolder.setVisibility(isWritableDirectory() ? View.VISIBLE : View.GONE);
+            updateBreadcrumbs();
+            updatePasteBar();
+            hideFolderTabs();
+            adapter.setFavoritePaths(favPaths);
+            allUnfilteredItems = list;
+            if (folderSearchOpen && !folderSearchQuery.isEmpty()) {
+                applyCurrentSearchAndTabFilter(false);
+            } else {
+                currentItems = list;
+                adapter.setItems(list);
+                tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+            restoreScrollPosition(targetPath, navDir);
+        });
         attachLiveWatcher();
     }
 

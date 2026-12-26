@@ -112,7 +112,7 @@ public class ZipOverlayController implements FileTaskService.TaskListener {
         btnExtract.setOnClickListener(v -> {
             if (zipPath == null) return;
             List<String> sel = adapter.getSelected();
-            MotionSpec.slideInFromTop(progressBanner, 14f, MotionSpec.DUR_SHORT);
+            MotionSpec.slideInOpaqueFromTop(progressBanner, 56f, 180L);
             pbExtract.setProgress(0);
             tvProgLabel.setText("Extracting...");
             FileTaskService.startExtract(activity, zipPath, sel);
@@ -176,14 +176,14 @@ public class ZipOverlayController implements FileTaskService.TaskListener {
 
     @Override
     public void onTaskProgress(String label, int percent) {
-        if (progressBanner.getVisibility() != View.VISIBLE) MotionSpec.slideInFromTop(progressBanner, 14f, MotionSpec.DUR_SHORT);
+        if (progressBanner.getVisibility() != View.VISIBLE) MotionSpec.slideInOpaqueFromTop(progressBanner, 56f, 180L);
         tvProgLabel.setText(label);
         pbExtract.setProgress(percent);
     }
 
     @Override
     public void onTaskFinished(boolean success, String message) {
-        MotionSpec.slideOutToTop(progressBanner, 12f, 160L);
+        MotionSpec.slideOutOpaqueToTop(progressBanner, 56f, 160L);
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
     }
 
