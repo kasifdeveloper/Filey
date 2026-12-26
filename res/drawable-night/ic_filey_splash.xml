@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Minimalist frameless architectural folder mark for Dark/Warm Charcoal/OLED -->
+    <path
+        android:fillColor="#C7A97B"
+        android:pathData="M14,24c0,-3.3 2.7,-6 6,-6h20l8,8h28c3.3,0 6,2.7 6,6v38c0,3.3 -2.7,6 -6,6H20c-3.3,0 -6,-2.7 -6,-6V24z" />
+    <path
+        android:fillColor="#0B0B0D"
+        android:pathData="M24,42h48v4H24z" />
+    <path
+        android:fillColor="#0B0B0D"
+        android:fillAlpha="0.22"
+        android:pathData="M14,34h68v4H14z" />
+</vector>

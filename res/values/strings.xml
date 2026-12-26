@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Filey</string>
+    <string name="search_hint">Search Filey</string>
+    <string name="section_recent">Recent</string>
+    <string name="section_categories">Categories</string>
+    <string name="section_collections">Collections</string>
+    <string name="section_storage">Storage devices</string>
+
+    <string name="cat_downloads">Downloads</string>
+    <string name="cat_images">Images</string>
+    <string name="cat_videos">Videos</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_documents">Documents</string>
+    <string name="cat_apps">Apps</string>
+
+    <string name="col_favorites">Favorites</string>
+    <string name="col_safe_folder">Safe folder</string>
+
+    <string name="storage_internal">Internal storage</string>
+    <string name="storage_external">SD card</string>
+
+    <string name="nav_clean">Clean</string>
+    <string name="nav_browse">Browse</string>
+    <string name="nav_vault">Vault</string>
+
+    <string name="drawer_trash">Trash</string>
+    <string name="drawer_settings">Settings</string>
+
+    <string name="perm_title">Storage access</string>
+    <string name="perm_action">Allow</string>
+
+    <string name="empty_folder">Empty</string>
+    <string name="sort_title">Sort by</string>
+    <string name="sort_name_asc">Name (A–Z)</string>
+    <string name="sort_name_desc">Name (Z–A)</string>
+    <string name="sort_date_desc">Newest first</string>
+    <string name="sort_size_desc">Largest first</string>
+
+    <string name="clean_storage_title">Storage</string>
+    <string name="clean_scan_action">Scan</string>
+    <string name="vault_title">Safe folder</string>
+    <string name="vault_action">Set up lock</string>
+
+    <string name="action_copy">Copy</string>
+    <string name="action_move">Move</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_share">Share</string>
+    <string name="action_info">File info</string>
+    <string name="action_new_folder">New folder</string>
+    <string name="action_copy_here">Copy here</string>
+    <string name="action_move_here">Move here</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_favorite_add">Add to Favorites</string>
+    <string name="action_favorite_remove">Remove from Favorites</string>
+
+    <string name="filter_all">All</string>
+
+    <string name="action_compress">Compress</string>
+    <string name="action_extract_all">Extract all</string>
+    <string name="action_extract_selected">Extract selected</string>
+    <string name="zip_empty">Empty archive</string>
+    <string name="zip_archive_name">Archive name</string>
+
+    <string name="clean_duplicates">Duplicate files</string>
+    <string name="clean_large">Large files</string>
+    <string name="clean_apks">Old APKs</string>
+    <string name="clean_junk">Junk &amp; empty folders</string>
+    <string name="trash_empty_msg">Trash is empty</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_delete_forever">Delete forever</string>
+    <string name="action_move_to_trash">Move to Trash</string>
+    <string name="action_empty_trash">Empty trash</string>
+
+    <string name="action_move_to_vault">Move to Safe folder</string>
+    <string name="action_move_out_vault">Move out</string>
+    <string name="vault_unlock">Unlock</string>
+    <string name="vault_create_pin">Create 4-digit PIN</string>
+    <string name="vault_enter_pin">Enter PIN</string>
+    <string name="vault_empty">Safe folder is empty</string>
+    <string name="drawer_apps_manager">Installed apps</string>
+    <string name="apps_extract_apk">Backup APK</string>
+    <string name="apps_uninstall">Uninstall</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="theme_section">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="default_view_section">Default folder view</string>
+    <string name="view_list">List</string>
+    <string name="view_grid">Grid</string>
+    <string name="show_hidden_label">Show hidden files</string>
+    <string name="clear_cache_label">Clear thumbnail cache</string>
+    <string name="details_title">Details</string>
+    <string name="details_copy_path">Copy path</string>
+    <string name="cat_favorites">Favorites</string>
+</resources>

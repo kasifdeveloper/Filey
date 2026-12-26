@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_primary"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <!-- Normal Top Bar -->
+    <LinearLayout
+        android:id="@+id/apps_toolbar_normal"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="14dp">
+
+        <ImageView
+            android:id="@+id/btn_apps_back"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_kosh_icon_btn"
+            android:padding="9dp"
+            android:src="@drawable/ic_kosh_arrow_l"
+            android:tint="@color/text_primary" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/drawer_apps_manager"
+                android:textColor="@color/text_primary"
+                android:textSize="18.5sp" />
+
+            <TextView
+                android:id="@+id/tv_apps_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:textColor="@color/text_tertiary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Selection Top Bar -->
+    <LinearLayout
+        android:id="@+id/apps_toolbar_selection"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/bg_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="14dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/btn_apps_sel_close"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_kosh_icon_btn"
+            android:padding="9dp"
+            android:src="@drawable/ic_kosh_x"
+            android:tint="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/tv_apps_sel_count"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <ImageView
+            android:id="@+id/btn_apps_sel_share"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_kosh_icon_btn"
+            android:padding="9dp"
+            android:src="@drawable/ic_kosh_share"
+            android:tint="@color/text_primary" />
+
+        <ImageView
+            android:id="@+id/btn_apps_sel_uninstall"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_kosh_icon_btn"
+            android:padding="9dp"
+            android:src="@drawable/ic_kosh_trash"
+            android:tint="@color/kosh_brick" />
+    </LinearLayout>
+
+    <!-- Top 3 Tabs: Installed apps | System apps | App install files (APKs) -->
+    <HorizontalScrollView
+        android:id="@+id/hsv_apps_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:clipToPadding="false"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/apps_tabs_container"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/surface_rim" />
+
+    <!-- Filter Chips Row: Large apps | Unused apps | Games -->
+    <HorizontalScrollView
+        android:id="@+id/hsv_apps_chips"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="6dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/apps_chips_container"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- Optional Usage Access Banner (only shown if real app data sizes aren't granted yet) -->
+    <LinearLayout
+        android:id="@+id/card_apps_usage_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/bg_flagship_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="9dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/iv_apps_usage_ico"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/ic_kosh_info"
+            android:tint="@color/accent_blue" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:text="Allow usage access for exact app data &amp; unused detection"
+            android:textColor="@color/text_secondary"
+            android:textSize="11.5sp" />
+
+        <TextView
+            android:id="@+id/btn_apps_usage_allow"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:text="Allow"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_flagship_sheet_top"
+        android:paddingTop="6dp">
+
+        <ListView
+            android:id="@+id/lv_installed_apps"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="@android:color/transparent"
+            android:dividerHeight="7dp"
+            android:fastScrollEnabled="false"
+            android:listSelector="@android:color/transparent"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="28dp"
+            android:scrollbars="none" />
+
+        <com.filey.manager.ui.CategoryFastScroller
+            android:id="@+id/apps_fast_scroller"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/tv_apps_empty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/empty_folder"
+            android:textColor="@color/text_secondary"
+            android:textSize="15sp"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

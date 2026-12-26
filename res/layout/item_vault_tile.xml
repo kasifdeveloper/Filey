@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="118dp"
+    android:background="@drawable/bg_flagship_card">
+
+    <ImageView
+        android:id="@+id/iv_vault_icon"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:padding="28dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_kosh_image"
+        />
+
+    <!-- Subtle Video Play Pill (shown only for video/* items) -->
+    <FrameLayout
+        android:id="@+id/vault_tile_video_badge"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_kosh_vault_badge"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_kosh_play"
+            android:tint="#F3F1EC" />
+    </FrameLayout>
+
+    <!-- Selection Scrim + Checkmark Badge (top-start) -->
+    <View
+        android:id="@+id/vault_tile_select_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#44000000"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/vault_tile_check_badge"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="7dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/iv_vault_tile_check"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_kosh_check"
+            android:tint="#FFFFFF" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tv_vault_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#B80B0B0D"
+        android:ellipsize="middle"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:paddingStart="6dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="5dp"
+        android:singleLine="true"
+        android:textColor="#F3F1EC"
+        android:textSize="10.5sp" />
+</FrameLayout>

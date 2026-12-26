@@ -1,0 +1,1087 @@
+package com.filey.manager.ui;
+
+import android.app.PictureInPictureParams;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.Insets;
+import android.graphics.Outline;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Rational;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.animation.PathInterpolator;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.widget.ImageView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.filey.manager.R;
+import android.media.MediaDataSource;
+import com.filey.manager.data.VaultStore;
+import com.filey.manager.engine.NativeMediaEngine;
+import com.filey.manager.model.FileItem;
+import com.filey.manager.provider.FileyContentProvider;
+import com.filey.manager.service.AudioPlaybackService;
+import com.filey.manager.ui.view.AspectRatioSurfaceView;
+import com.filey.manager.util.AccentPalette;
+import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MediaPlayerSession;
+import com.filey.manager.util.ThemeHelper;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Locale;
+
+/**
+ * Standalone Flagship Cinema Video & Audio Player Activity (v4.5 Phase 2).
+ * Exact feature parity with MediaOverlayController.
+ */
+public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlaybackService.PlaybackBridge {
+
+    public static final String EXTRA_PATH = "extra_path";
+    public static final String EXTRA_IS_AUDIO = "extra_is_audio";
+    public static final String EXTRA_SECURE_MODE = "extra_secure_mode";
+    public static final String EXTRA_VAULT_FILE = "extra_vault_file";
+    public static final String EXTRA_VAULT_TITLE = "extra_vault_title";
+
+    private static final float[] SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+    private static final long AUTO_HIDE_DELAY_MS = 3000L;
+
+    private AspectRatioSurfaceView videoSurface;
+    private View videoStage;
+    private View videoShutter;
+    private View chromeRoot, topBar, centerControls, bottomBar;
+    private final PathInterpolator chromeEase = new PathInterpolator(0.2f, 0f, 0f, 1f);
+    private View btnUnlock;
+    private View btnPrev;
+    private View btnNext;
+    private View btnPip;
+    private View btnTracks;
+    private SeekBar seekBar;
+    private TextView tvPos;
+    private TextView tvDur;
+    private TextView btnFit;
+    private TextView btnSpeed;
+    private TextView tvSeekToast;
+    private TextView tvSubtitle;
+    private ImageView btnPlay;
+    private ImageView ivMute;
+    private View audioBackdrop;
+    private View artPanel;
+    private View artBox;
+    private ImageView ivAudioArt;
+    private TextView tvAudioName;
+    private TextView tvAudioMeta;
+    private View audioTransportRow;
+    private View btnAudioPrev;
+    private View btnAudioNext;
+    private ImageView btnAudioPlay;
+
+    private AudioManager audioManager;
+    private int touchSlop;
+
+    private NativeMediaEngine engine;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean userSeeking = false;
+    private boolean isAudioMode = false;
+    private boolean chromeVisible = true;
+    private boolean locked = false;
+    private boolean inPipMode = false;
+    private boolean resumeApplied = false;
+    private int speedIdx = 2;
+
+    private String currentPath;
+    private String currentVaultFile;
+    private String currentVaultTitle;
+    private String currentAudioLabel = "Audio";
+    private Bitmap currentAudioArt = null;
+    private ArrayList<String> playlist = new ArrayList<>();
+    private int playlistIndex = 0;
+
+    private static final int DRAG_NONE = 0;
+    private static final int DRAG_BRIGHTNESS = 1;
+    private static final int DRAG_VOLUME = 2;
+    private int dragMode = DRAG_NONE;
+    private float dragStartX = 0f;
+    private float dragStartY = 0f;
+    private float startBrightness = 0.5f;
+    private int startVolume = 0;
+    private int maxVolume = 15;
+
+    private final Runnable autoHideChrome = () -> {
+        if (!isFinishing() && !isAudioMode && chromeVisible && !userSeeking && !locked && !inPipMode
+                && engine != null && engine.isPlaying()) {
+            setChromeVisible(false, true);
+        }
+    };
+
+    private final Runnable autoHideUnlock = () -> {
+        if (locked && btnUnlock != null && btnUnlock.getVisibility() == View.VISIBLE) {
+            btnUnlock.animate().cancel();
+            btnUnlock.animate().alpha(0f).setDuration(240L).withEndAction(() -> {
+                if (btnUnlock != null) btnUnlock.setVisibility(View.GONE);
+            }).start();
+        }
+    };
+
+    private final Runnable fallbackRevealShutter = () -> {
+        if (videoShutter != null) videoShutter.setVisibility(View.GONE);
+    };
+
+    private final Runnable hideSeekToast = () -> {
+        if (tvSeekToast != null) {
+            tvSeekToast.animate().alpha(0f).setDuration(180L).withEndAction(() -> {
+                if (tvSeekToast != null) tvSeekToast.setVisibility(View.GONE);
+            }).start();
+        }
+    };
+
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            if (!userSeeking && engine != null) {
+                int pos = engine.getCurrentPosition();
+                int dur = engine.getDuration();
+                if (dur > 0 && seekBar.getMax() != dur) {
+                    seekBar.setMax(dur);
+                    tvDur.setText(formatMs(dur));
+                }
+                seekBar.setProgress(pos);
+                tvPos.setText(formatMs(pos));
+            }
+            handler.postDelayed(this, 200L);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (getIntent().getBooleanExtra(EXTRA_SECURE_MODE, false)) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        ThemeHelper.enableEdgeToEdge(this);
+        setContentView(R.layout.activity_media_player);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+
+        String path = getIntent().getStringExtra(EXTRA_PATH);
+        currentVaultFile = getIntent().getStringExtra(EXTRA_VAULT_FILE);
+        currentVaultTitle = getIntent().getStringExtra(EXTRA_VAULT_TITLE);
+        isAudioMode = getIntent().getBooleanExtra(EXTRA_IS_AUDIO, false);
+        if (path == null && currentVaultFile == null) { finish(); return; }
+        if (path == null) path = currentVaultFile;
+
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+
+        videoSurface = findViewById(R.id.video_surface);
+        videoStage = findViewById(R.id.video_touch_stage);
+        videoShutter = findViewById(R.id.video_shutter);
+        chromeRoot = findViewById(R.id.media_chrome_root);
+        topBar = findViewById(R.id.media_top_bar);
+        centerControls = findViewById(R.id.media_center_controls);
+        bottomBar = findViewById(R.id.media_bottom_bar);
+        setupStableChromeInsets();
+        btnUnlock = findViewById(R.id.btn_media_unlock);
+        btnPrev = findViewById(R.id.btn_media_prev);
+        btnNext = findViewById(R.id.btn_media_next);
+        btnPip = findViewById(R.id.btn_media_pip);
+        btnTracks = findViewById(R.id.btn_media_tracks);
+        seekBar = findViewById(R.id.sb_media_seek);
+        tvPos = findViewById(R.id.tv_media_pos);
+        tvDur = findViewById(R.id.tv_media_dur);
+        btnFit = findViewById(R.id.btn_media_fit);
+        btnSpeed = findViewById(R.id.btn_media_speed);
+        tvSeekToast = findViewById(R.id.tv_media_seek_toast);
+        tvSubtitle = findViewById(R.id.tv_media_subtitle);
+        btnPlay = findViewById(R.id.btn_media_play);
+        ivMute = findViewById(R.id.iv_media_mute);
+        audioBackdrop = findViewById(R.id.audio_backdrop);
+        artPanel = findViewById(R.id.audio_art_panel);
+        artBox = findViewById(R.id.audio_art_box);
+        ivAudioArt = findViewById(R.id.iv_audio_art);
+        tvAudioName = findViewById(R.id.tv_audio_name);
+        tvAudioMeta = findViewById(R.id.tv_audio_meta);
+        audioTransportRow = findViewById(R.id.audio_transport_row);
+        btnAudioPrev = findViewById(R.id.btn_audio_prev);
+        btnAudioNext = findViewById(R.id.btn_audio_next);
+        btnAudioPlay = findViewById(R.id.btn_audio_play);
+
+        if (artBox != null) {
+            final int artRadius = ThemeHelper.dp(this, 24f);
+            artBox.setClipToOutline(true);
+            artBox.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline outline) {
+                    outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), artRadius);
+                }
+            });
+        }
+
+        int accent = AccentPalette.getAccentColor(this);
+        seekBar.setProgressTintList(ColorStateList.valueOf(accent));
+        seekBar.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+
+        View btnBack = findViewById(R.id.btn_media_back);
+        View btnShare = findViewById(R.id.btn_media_share);
+        View btnMore = findViewById(R.id.btn_media_more);
+        View btnPlayWrap = findViewById(R.id.btn_media_play_wrap);
+        View btnRew = findViewById(R.id.btn_media_rew);
+        View btnFwd = findViewById(R.id.btn_media_fwd);
+        View btnMute = findViewById(R.id.btn_media_mute);
+        View btnLock = findViewById(R.id.btn_media_lock);
+        View btnRotate = findViewById(R.id.btn_media_rotate);
+
+        if (btnPlayWrap.getBackground() != null) btnPlayWrap.getBackground().mutate().setTint(accent);
+        View btnAudioPlayWrap = findViewById(R.id.btn_audio_play_wrap);
+        View btnAudioRew = findViewById(R.id.btn_audio_rew);
+        View btnAudioFwd = findViewById(R.id.btn_audio_fwd);
+        if (btnAudioPlayWrap != null && btnAudioPlayWrap.getBackground() != null) {
+            btnAudioPlayWrap.getBackground().mutate().setTint(accent);
+        }
+        ThemeHelper.applyPressScale(btnAudioPrev);
+        ThemeHelper.applyPressScale(btnAudioNext);
+        ThemeHelper.applyPressScale(btnAudioPlayWrap);
+        ThemeHelper.applyPressScale(btnAudioRew);
+        ThemeHelper.applyPressScale(btnAudioFwd);
+        if (btnAudioPrev != null) btnAudioPrev.setOnClickListener(v -> switchTrack(-1));
+        if (btnAudioNext != null) btnAudioNext.setOnClickListener(v -> switchTrack(1));
+        if (btnAudioPlayWrap != null) btnAudioPlayWrap.setOnClickListener(v -> {
+            if (engine != null) engine.togglePlayPause();
+        });
+        if (btnAudioRew != null) btnAudioRew.setOnClickListener(v -> {
+            seekBy(-10_000);
+            showHudPill("-10s");
+        });
+        if (btnAudioFwd != null) btnAudioFwd.setOnClickListener(v -> {
+            seekBy(10_000);
+            showHudPill("+10s");
+        });
+        ThemeHelper.applyPressScale(btnBack);
+        ThemeHelper.applyPressScale(btnPip);
+        ThemeHelper.applyPressScale(btnShare);
+        ThemeHelper.applyPressScale(btnMore);
+        ThemeHelper.applyPressScale(btnPrev);
+        ThemeHelper.applyPressScale(btnNext);
+        ThemeHelper.applyPressScale(btnPlayWrap);
+        ThemeHelper.applyPressScale(btnRew);
+        ThemeHelper.applyPressScale(btnFwd);
+        ThemeHelper.applyPressScale(btnFit);
+        ThemeHelper.applyPressScale(btnSpeed);
+        ThemeHelper.applyPressScale(btnTracks);
+        ThemeHelper.applyPressScale(btnMute);
+        ThemeHelper.applyPressScale(btnLock);
+        ThemeHelper.applyPressScale(btnRotate);
+        ThemeHelper.applyPressScale(btnUnlock);
+
+        btnBack.setOnClickListener(v -> finish());
+        btnPip.setOnClickListener(v -> enterPipMode());
+        btnShare.setOnClickListener(v -> shareCurrent());
+        btnMore.setOnClickListener(v -> showMoreMenu());
+        btnPrev.setOnClickListener(v -> switchTrack(-1));
+        btnNext.setOnClickListener(v -> switchTrack(1));
+
+        btnPlayWrap.setOnClickListener(v -> {
+            if (engine != null) engine.togglePlayPause();
+            scheduleAutoHide();
+        });
+        btnRew.setOnClickListener(v -> { seekBy(-10_000); showHudPill("-10s"); scheduleAutoHide(); });
+        btnFwd.setOnClickListener(v -> { seekBy(10_000); showHudPill("+10s"); scheduleAutoHide(); });
+
+        btnFit.setOnClickListener(v -> {
+            boolean nextFill = !videoSurface.isFillMode();
+            videoSurface.setFillMode(nextFill);
+            btnFit.setText(nextFill ? "Fill" : "Fit");
+            showHudPill(nextFill ? "Fill Screen" : "Fit Screen");
+            scheduleAutoHide();
+        });
+
+        btnSpeed.setOnClickListener(v -> {
+            speedIdx = (speedIdx + 1) % SPEEDS.length;
+            float spd = SPEEDS[speedIdx];
+            if (engine != null) engine.setSpeed(spd);
+            btnSpeed.setText(formatSpeed(spd));
+            scheduleAutoHide();
+        });
+
+        btnTracks.setOnClickListener(v -> {
+            if (engine != null) {
+                MediaTracksSheetHelper.show(this, engine, currentPath, () -> {
+                    if (tvSubtitle != null) {
+                        tvSubtitle.setText("");
+                        tvSubtitle.setVisibility(View.GONE);
+                    }
+                });
+            }
+            scheduleAutoHide();
+        });
+
+        btnMute.setOnClickListener(v -> {
+            if (engine == null) return;
+            boolean nextMuted = !engine.isMuted();
+            engine.setMuted(nextMuted);
+            ivMute.setImageResource(nextMuted ? R.drawable.ic_kosh_volume_off : R.drawable.ic_kosh_volume_on);
+            showHudPill(nextMuted ? "Muted" : "Sound On");
+            scheduleAutoHide();
+        });
+
+        btnLock.setOnClickListener(v -> {
+            locked = true;
+            setChromeVisible(false, true);
+            btnUnlock.setVisibility(View.VISIBLE);
+            btnUnlock.setAlpha(0f);
+            btnUnlock.animate().alpha(1f).setDuration(220L).start();
+            handler.removeCallbacks(autoHideUnlock);
+            handler.postDelayed(autoHideUnlock, 2400L);
+        });
+
+        btnUnlock.setOnClickListener(v -> {
+            locked = false;
+            btnUnlock.setVisibility(View.GONE);
+            setChromeVisible(true, true);
+            scheduleAutoHide();
+        });
+
+        btnRotate.setOnClickListener(v -> {
+            int orient = getResources().getConfiguration().orientation;
+            if (orient == Configuration.ORIENTATION_LANDSCAPE) {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+            } else {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            }
+            scheduleAutoHide();
+        });
+
+        final GestureDetector gestureDetector = new GestureDetector(this,
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDown(MotionEvent e) { return true; }
+
+                    @Override
+                    public boolean onSingleTapConfirmed(MotionEvent e) {
+                        if (isAudioMode || inPipMode) return true;
+                        if (locked) {
+                            btnUnlock.setVisibility(View.VISIBLE);
+                            btnUnlock.animate().alpha(1f).setDuration(200L).start();
+                            handler.removeCallbacks(autoHideUnlock);
+                            handler.postDelayed(autoHideUnlock, 2400L);
+                            return true;
+                        }
+                        setChromeVisible(!chromeVisible, true);
+                        if (chromeVisible) scheduleAutoHide();
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onDoubleTap(MotionEvent e) {
+                        if (isAudioMode || locked || inPipMode) return true;
+                        int w = videoStage.getWidth();
+                        if (w > 0 && e.getX() < w * 0.45f) {
+                            seekBy(-10_000);
+                            showHudPill("-10s");
+                        } else if (w > 0 && e.getX() > w * 0.55f) {
+                            seekBy(10_000);
+                            showHudPill("+10s");
+                        } else if (engine != null) {
+                            engine.togglePlayPause();
+                        }
+                        return true;
+                    }
+                });
+
+        videoStage.setOnTouchListener((v, ev) -> {
+            gestureDetector.onTouchEvent(ev);
+            if (isAudioMode || locked || inPipMode) return true;
+
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                dragMode = DRAG_NONE;
+                dragStartX = ev.getX();
+                dragStartY = ev.getY();
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                startBrightness = (lp.screenBrightness >= 0f) ? lp.screenBrightness : 0.5f;
+                if (audioManager != null) {
+                    maxVolume = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                    startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+                }
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                float dx = ev.getX() - dragStartX;
+                float dy = dragStartY - ev.getY();
+                if (dragMode == DRAG_NONE && Math.abs(dy) > touchSlop * 1.5f && Math.abs(dy) > Math.abs(dx) * 1.3f) {
+                    int w = Math.max(1, videoStage.getWidth());
+                    dragMode = (dragStartX < w * 0.5f) ? DRAG_BRIGHTNESS : DRAG_VOLUME;
+                }
+                if (dragMode == DRAG_BRIGHTNESS) {
+                    float h = Math.max(200f, videoStage.getHeight() * 0.65f);
+                    float nextB = Math.max(0.02f, Math.min(1.0f, startBrightness + (dy / h)));
+                    WindowManager.LayoutParams lp = getWindow().getAttributes();
+                    lp.screenBrightness = nextB;
+                    getWindow().setAttributes(lp);
+                    showHudPill("Brightness " + Math.round(nextB * 100f) + "%");
+                } else if (dragMode == DRAG_VOLUME && audioManager != null) {
+                    float h = Math.max(200f, videoStage.getHeight() * 0.65f);
+                    int nextVol = Math.max(0, Math.min(maxVolume, startVolume + Math.round((dy / h) * maxVolume)));
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0);
+                    int pct = Math.round((nextVol * 100f) / maxVolume);
+                    showHudPill("Volume " + pct + "%");
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                dragMode = DRAG_NONE;
+            }
+            return true;
+        });
+
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
+                if (fromUser) tvPos.setText(formatMs(p));
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {
+                userSeeking = true;
+                handler.removeCallbacks(autoHideChrome);
+            }
+            @Override public void onStopTrackingTouch(SeekBar sb) {
+                userSeeking = false;
+                if (engine != null) engine.seekTo(sb.getProgress());
+                scheduleAutoHide();
+            }
+        });
+
+        playlist = MediaPlayerSession.getPlaylistFor(path, isAudioMode);
+        playlistIndex = MediaPlayerSession.getIndexFor(playlist, path);
+        openMediaAtIndex(playlistIndex);
+    }
+
+    private void openMediaAtIndex(int idx) {
+        if (playlist == null || idx < 0 || idx >= playlist.size()) return;
+        saveCurrentResumePosition();
+
+        playlistIndex = idx;
+        final String path = playlist.get(idx);
+        currentPath = path;
+        locked = false;
+        resumeApplied = false;
+        speedIdx = 2;
+        currentAudioArt = null;
+
+        File f = new File(path);
+        currentAudioLabel = (currentVaultTitle != null && !currentVaultTitle.isEmpty()) ? currentVaultTitle : f.getName();
+
+        btnUnlock.setVisibility(View.GONE);
+        if (tvSubtitle != null) {
+            tvSubtitle.setText("");
+            tvSubtitle.setVisibility(View.GONE);
+        }
+        setChromeVisible(true, false);
+        btnSpeed.setText("1.0x");
+        btnFit.setText("Fit");
+        videoSurface.setFillMode(false);
+        ivMute.setImageResource(R.drawable.ic_kosh_volume_on);
+
+        boolean hasPlaylist = playlist.size() > 1;
+        btnPrev.setVisibility(hasPlaylist ? View.VISIBLE : View.GONE);
+        btnNext.setVisibility(hasPlaylist ? View.VISIBLE : View.GONE);
+        btnPrev.setAlpha(playlistIndex > 0 ? 1f : 0.35f);
+        btnNext.setAlpha(playlistIndex < playlist.size() - 1 ? 1f : 0.35f);
+        if (btnAudioPrev != null) {
+            btnAudioPrev.setVisibility(hasPlaylist ? View.VISIBLE : View.GONE);
+            btnAudioPrev.setAlpha(playlistIndex > 0 ? 1f : 0.35f);
+        }
+        if (btnAudioNext != null) {
+            btnAudioNext.setVisibility(hasPlaylist ? View.VISIBLE : View.GONE);
+            btnAudioNext.setAlpha(playlistIndex < playlist.size() - 1 ? 1f : 0.35f);
+        }
+
+        int accent = AccentPalette.getAccentColor(this);
+        if (isAudioMode) {
+            videoSurface.setVisibility(View.GONE);
+            handler.removeCallbacks(fallbackRevealShutter);
+            if (videoShutter != null) videoShutter.setVisibility(View.GONE);
+            if (centerControls != null) centerControls.setVisibility(View.GONE);
+            if (audioBackdrop != null) audioBackdrop.setVisibility(View.VISIBLE);
+            if (audioTransportRow != null) audioTransportRow.setVisibility(View.VISIBLE);
+            if (topBar != null) topBar.setBackground(null);
+            if (bottomBar != null) bottomBar.setBackground(null);
+            artPanel.setVisibility(View.VISIBLE);
+            btnFit.setVisibility(View.GONE);
+            btnPip.setVisibility(View.GONE);
+            btnTracks.setVisibility(View.GONE);
+            findViewById(R.id.btn_media_lock).setVisibility(View.GONE);
+            findViewById(R.id.btn_media_rotate).setVisibility(View.GONE);
+
+            resetAudioArtIcon(accent);
+            String displayName = (currentVaultTitle != null && !currentVaultTitle.isEmpty()) ? currentVaultTitle : f.getName();
+            int dot = displayName.lastIndexOf('.');
+            String cleanBase = (dot > 0) ? displayName.substring(0, dot) : displayName;
+            String ext = (dot > 0 && dot < displayName.length() - 1)
+                    ? displayName.substring(dot + 1).toUpperCase(Locale.US) : "";
+            String sz = FormatUtils.formatSize(f.length());
+            final String fileMeta = (!ext.isEmpty() && !sz.isEmpty()) ? (ext + " · " + sz) : (!ext.isEmpty() ? ext : sz);
+            tvAudioName.setText(cleanBase);
+            if (tvAudioMeta != null) {
+                tvAudioMeta.setText(fileMeta);
+                tvAudioMeta.setVisibility(fileMeta.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+            AudioPlaybackService.attachBridge(this);
+
+            final String reqPath = path;
+            NativeMediaEngine.loadAudioLabelAsync(path, f.getName(), label -> {
+                if (!isFinishing() && reqPath.equals(currentPath)) {
+                    currentAudioLabel = label;
+                    String title = label != null ? label.trim() : cleanBase;
+                    String artist = "";
+                    int sep = title.indexOf(" · ");
+                    if (sep > 0) {
+                        artist = title.substring(sep + 3).trim();
+                        title = title.substring(0, sep).trim();
+                    }
+                    tvAudioName.setText(title);
+                    if (tvAudioMeta != null) {
+                        String meta = !artist.isEmpty()
+                                ? (!fileMeta.isEmpty() ? (artist + " · " + fileMeta) : artist)
+                                : fileMeta;
+                        tvAudioMeta.setText(meta);
+                        tvAudioMeta.setVisibility(meta.isEmpty() ? View.GONE : View.VISIBLE);
+                    }
+                    updateAudioNotification(engine != null && engine.isPlaying());
+                }
+            });
+            NativeMediaEngine.loadAudioArtworkAsync(path, bmp -> {
+                if (!isFinishing() && reqPath.equals(currentPath) && bmp != null && !bmp.isRecycled()) {
+                    currentAudioArt = bmp;
+                    applyAudioArtworkBitmap(bmp);
+                    updateAudioNotification(engine != null && engine.isPlaying());
+                }
+            });
+        } else {
+            AudioPlaybackService.detachBridge(this);
+            AudioPlaybackService.stop(this);
+            if (audioBackdrop != null) audioBackdrop.setVisibility(View.GONE);
+            if (audioTransportRow != null) audioTransportRow.setVisibility(View.GONE);
+            if (centerControls != null) centerControls.setVisibility(View.VISIBLE);
+            if (topBar != null) topBar.setBackgroundResource(R.drawable.bg_media_top_scrim);
+            if (bottomBar != null) bottomBar.setBackgroundResource(R.drawable.bg_media_bottom_scrim);
+            artPanel.setVisibility(View.GONE);
+            handler.removeCallbacks(fallbackRevealShutter);
+            if (videoShutter != null) videoShutter.setVisibility(View.VISIBLE);
+            videoSurface.setVisibility(View.VISIBLE);
+            btnFit.setVisibility(View.VISIBLE);
+            btnPip.setVisibility(Build.VERSION.SDK_INT >= 26 ? View.VISIBLE : View.GONE);
+            btnTracks.setVisibility(View.VISIBLE);
+        }
+
+        tvPos.setText("00:00");
+        tvDur.setText("00:00");
+        seekBar.setProgress(0);
+        updatePlayPauseIcons(true);
+
+        if (engine != null) {
+            engine.release();
+            engine = null;
+        }
+        engine = new NativeMediaEngine(this, new NativeMediaEngine.Callback() {
+            @Override
+            public void onPrepared(int durationMs, int videoW, int videoH) {
+                if (isFinishing()) return;
+                if (!isAudioMode && videoW > 0 && videoH > 0) videoSurface.setVideoSize(videoW, videoH);
+                if (isFinishing()) return;
+                if (durationMs > 0) {
+                    seekBar.setMax(durationMs);
+                    tvDur.setText(formatMs(durationMs));
+                }
+                if (!resumeApplied) {
+                    resumeApplied = true;
+                    int saved = MediaPlayerSession.getResumePosition(MediaPlayerActivity.this, currentPath, durationMs);
+                    if (saved > 0 && engine != null) {
+                        engine.seekTo(saved);
+                        seekBar.setProgress(saved);
+                        tvPos.setText(formatMs(saved));
+                        showHudPill("Resumed " + formatMs(saved));
+                    }
+                }
+                updatePlayPauseIcons(true);
+                if (isAudioMode) {
+                    updateAudioNotification(true);
+                } else {
+                    handler.removeCallbacks(fallbackRevealShutter);
+                    handler.postDelayed(fallbackRevealShutter, 280L);
+                    forceScheduleAutoHideOnStart();
+                }
+            }
+
+            @Override
+            public void onFirstVideoFrameRendered() {
+                if (isFinishing() || isAudioMode) return;
+                handler.removeCallbacks(fallbackRevealShutter);
+                if (videoSurface != null) {
+                    videoSurface.post(() -> {
+                        if (videoShutter != null) videoShutter.setVisibility(View.GONE);
+                    });
+                } else if (videoShutter != null) {
+                    videoShutter.setVisibility(View.GONE);
+                }
+            }
+
+            @Override
+            public void onPlaybackStateChanged(boolean playing) {
+                if (isFinishing()) return;
+                updatePlayPauseIcons(playing);
+                if (!playing) saveCurrentResumePosition();
+                if (isAudioMode) {
+                    updateAudioNotification(playing);
+                } else if (playing) {
+                    scheduleAutoHide();
+                } else {
+                    handler.removeCallbacks(autoHideChrome);
+                }
+            }
+
+            @Override
+            public void onCompleted() {
+                if (isFinishing()) return;
+                MediaPlayerSession.clearResumePosition(MediaPlayerActivity.this, currentPath);
+                if (isAudioMode && playlistIndex < playlist.size() - 1) {
+                    switchTrack(1);
+                    return;
+                }
+                updatePlayPauseIcons(false);
+                if (isAudioMode) updateAudioNotification(false);
+                if (!isAudioMode && !inPipMode) {
+                    locked = false;
+                    btnUnlock.setVisibility(View.GONE);
+                    setChromeVisible(true, true);
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                handler.removeCallbacks(fallbackRevealShutter);
+                if (videoShutter != null) videoShutter.setVisibility(View.GONE);
+                if (!isFinishing()) Toast.makeText(MediaPlayerActivity.this, message, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onUnsupportedAudioCodec(String codecLabel) {
+                if (!isFinishing()) {
+                    Toast.makeText(MediaPlayerActivity.this,
+                            codecLabel + " audio not supported by device decoder · try Tracks or Open with",
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        engine.setTimedTextCallback(text -> {
+            if (isFinishing() || tvSubtitle == null) return;
+            if (text == null || text.isEmpty()) {
+                tvSubtitle.setVisibility(View.GONE);
+            } else {
+                tvSubtitle.setText(text);
+                tvSubtitle.setVisibility(View.VISIBLE);
+            }
+        });
+        engine.attachSurfaceView(videoSurface);
+        if (currentVaultFile != null && currentVaultFile.equals(path)) {
+            MediaDataSource ds = VaultStore.get(this).openMediaDataSource(currentVaultFile);
+            if (ds != null) {
+                engine.openVaultStream(ds, isAudioMode);
+            } else {
+                engine.open(path, isAudioMode);
+            }
+        } else {
+            engine.open(path, isAudioMode);
+        }
+
+        handler.removeCallbacks(ticker);
+        handler.post(ticker);
+    }
+
+    private void updatePlayPauseIcons(boolean playing) {
+        int res = playing ? R.drawable.ic_kosh_pause : R.drawable.ic_kosh_play;
+        if (btnPlay != null) btnPlay.setImageResource(res);
+        if (btnAudioPlay != null) btnAudioPlay.setImageResource(res);
+    }
+
+    private void applyAmbientBackdrop(int topColor) {
+        if (audioBackdrop == null) return;
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{ topColor, 0xFF131514, 0xFF0D0E0D });
+        audioBackdrop.setBackground(gd);
+    }
+
+    private static int sampleAmbientTopColor(Bitmap bmp) {
+        try {
+            int w = bmp.getWidth();
+            int h = bmp.getHeight();
+            if (w <= 0 || h <= 0) return 0xFF1F2220;
+            long rSum = 0, gSum = 0, bSum = 0;
+            int count = 0;
+            int stepX = Math.max(1, w / 8);
+            int stepY = Math.max(1, h / 8);
+            for (int y = stepY / 2; y < h; y += stepY) {
+                for (int x = stepX / 2; x < w; x += stepX) {
+                    int px = bmp.getPixel(x, y);
+                    rSum += Color.red(px);
+                    gSum += Color.green(px);
+                    bSum += Color.blue(px);
+                    count++;
+                }
+            }
+            if (count == 0) return 0xFF1F2220;
+            int br = (int) ((rSum / count) * 0.34f + 20 * 0.66f);
+            int bg = (int) ((gSum / count) * 0.34f + 22 * 0.66f);
+            int bb = (int) ((bSum / count) * 0.34f + 21 * 0.66f);
+            return Color.rgb(Math.min(110, br), Math.min(110, bg), Math.min(110, bb));
+        } catch (Throwable ignored) {
+            return 0xFF1F2220;
+        }
+    }
+
+    private void resetAudioArtIcon(int accent) {
+        if (ivAudioArt == null || artBox == null) return;
+        ViewGroup.LayoutParams lp = ivAudioArt.getLayoutParams();
+        int sz = ThemeHelper.dp(this, 76f);
+        if (lp != null) {
+            lp.width = sz;
+            lp.height = sz;
+            ivAudioArt.setLayoutParams(lp);
+        }
+        ivAudioArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        ivAudioArt.setImageResource(R.drawable.ic_kosh_music);
+        ivAudioArt.setImageTintList(ColorStateList.valueOf(accent));
+        ThemeHelper.tintBadge(artBox, ivAudioArt, accent, this);
+        applyAmbientBackdrop(0xFF1D201E);
+    }
+
+    private void applyAudioArtworkBitmap(Bitmap bmp) {
+        if (ivAudioArt == null) return;
+        ViewGroup.LayoutParams lp = ivAudioArt.getLayoutParams();
+        if (lp != null) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            ivAudioArt.setLayoutParams(lp);
+        }
+        ivAudioArt.setImageTintList(null);
+        ivAudioArt.clearColorFilter();
+        ivAudioArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ivAudioArt.setImageBitmap(bmp);
+        applyAmbientBackdrop(sampleAmbientTopColor(bmp));
+    }
+
+    private void switchTrack(int delta) {
+        if (playlist == null || playlist.size() <= 1) return;
+        int next = playlistIndex + delta;
+        if (next < 0 || next >= playlist.size()) {
+            showHudPill(delta < 0 ? "First item" : "Last item");
+            return;
+        }
+        openMediaAtIndex(next);
+    }
+
+    private void saveCurrentResumePosition() {
+        if (engine != null && currentPath != null) {
+            MediaPlayerSession.saveResumePosition(
+                    this, currentPath, engine.getCurrentPosition(), engine.getDuration());
+        }
+    }
+
+    private void updateAudioNotification(boolean playing) {
+        if (!isAudioMode || isFinishing()) return;
+        AudioPlaybackService.startOrUpdate(
+                this,
+                currentAudioLabel,
+                currentAudioArt,
+                playing,
+                playlistIndex > 0,
+                playlistIndex < playlist.size() - 1
+        );
+    }
+
+    private void enterPipMode() {
+        if (Build.VERSION.SDK_INT < 26 || isAudioMode) return;
+        try {
+            int vw = engine != null ? engine.getVideoWidth() : 16;
+            int vh = engine != null ? engine.getVideoHeight() : 9;
+            if (vw <= 0 || vh <= 0) { vw = 16; vh = 9; }
+            float ratio = (float) vw / (float) vh;
+            if (ratio < 0.45f) { vw = 9; vh = 20; }
+            else if (ratio > 2.35f) { vw = 21; vh = 9; }
+            PictureInPictureParams params = new PictureInPictureParams.Builder()
+                    .setAspectRatio(new Rational(vw, vh))
+                    .build();
+            setChromeVisible(false, false);
+            btnUnlock.setVisibility(View.GONE);
+            enterPictureInPictureMode(params);
+        } catch (Throwable ignored) {
+            Toast.makeText(this, "PiP not supported on this device", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        this.inPipMode = isInPictureInPictureMode;
+        if (isInPictureInPictureMode) {
+            handler.removeCallbacks(autoHideChrome);
+            setChromeVisible(false, false);
+            btnUnlock.setVisibility(View.GONE);
+        } else if (!locked) {
+            setChromeVisible(true, true);
+            scheduleAutoHide();
+        }
+    }
+
+    @Override
+    public void onTogglePlayPause() {
+        handler.post(() -> { if (!isFinishing() && engine != null) engine.togglePlayPause(); });
+    }
+
+    @Override
+    public void onPrevTrack() {
+        handler.post(() -> { if (!isFinishing()) switchTrack(-1); });
+    }
+
+    @Override
+    public void onNextTrack() {
+        handler.post(() -> { if (!isFinishing()) switchTrack(1); });
+    }
+
+    @Override
+    public void onStopAndClose() {
+        handler.post(() -> { if (!isFinishing()) finish(); });
+    }
+
+    private void seekBy(int deltaMs) {
+        if (engine == null) return;
+        int cur = engine.getCurrentPosition();
+        int dur = engine.getDuration();
+        int next = cur + deltaMs;
+        if (next < 0) next = 0;
+        if (dur > 0 && next > dur) next = dur;
+        engine.seekTo(next);
+        seekBar.setProgress(next);
+        tvPos.setText(formatMs(next));
+    }
+
+    private void showHudPill(String text) {
+        if (tvSeekToast == null) return;
+        handler.removeCallbacks(hideSeekToast);
+        handler.removeCallbacks(fallbackRevealShutter);
+        tvSeekToast.animate().cancel();
+        tvSeekToast.setText(text);
+        tvSeekToast.setVisibility(View.VISIBLE);
+        tvSeekToast.setAlpha(1f);
+        handler.postDelayed(hideSeekToast, 750L);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setupStableChromeInsets() {
+        if (chromeRoot == null) return;
+        final int[] cached = new int[4];
+        chromeRoot.setOnApplyWindowInsetsListener((v, insets) -> {
+            int l, t, r, b;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets bars = insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                l = bars.left;
+                t = bars.top;
+                r = bars.right;
+                b = bars.bottom;
+            } else {
+                l = insets.getSystemWindowInsetLeft();
+                t = insets.getSystemWindowInsetTop();
+                r = insets.getSystemWindowInsetRight();
+                b = insets.getSystemWindowInsetBottom();
+                if (t > 0) cached[1] = t; else t = cached[1];
+                if (b > 0) cached[3] = b; else b = cached[3];
+                if (l > 0) cached[0] = l; else l = cached[0];
+                if (r > 0) cached[2] = r; else r = cached[2];
+            }
+            if (v.getPaddingLeft() != l || v.getPaddingTop() != t
+                    || v.getPaddingRight() != r || v.getPaddingBottom() != b) {
+                v.setPadding(l, t, r, b);
+            }
+            return insets;
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyVideoImmersiveBars(boolean hideBars) {
+        boolean shouldHide = hideBars && !isAudioMode && !inPipMode;
+        ThemeHelper.setImmersiveFullscreen(this, shouldHide);
+    }
+
+    private void setChromeVisible(boolean visible, boolean animate) {
+        this.chromeVisible = visible;
+        if (chromeRoot == null) return;
+        chromeRoot.animate().cancel();
+        if (topBar != null) topBar.animate().cancel();
+        if (bottomBar != null) bottomBar.animate().cancel();
+        if (centerControls != null) centerControls.animate().cancel();
+
+        float topOffset = -ThemeHelper.dp(this, 24f);
+        float botOffset = ThemeHelper.dp(this, 28f);
+
+        if (visible) {
+            applyVideoImmersiveBars(false);
+            chromeRoot.setVisibility(View.VISIBLE);
+            if (animate) {
+                if (chromeRoot.getAlpha() < 0.05f) {
+                    if (topBar != null) topBar.setTranslationY(topOffset);
+                    if (bottomBar != null) bottomBar.setTranslationY(botOffset);
+                    if (centerControls != null) {
+                        centerControls.setScaleX(0.92f);
+                        centerControls.setScaleY(0.92f);
+                    }
+                }
+                chromeRoot.animate().alpha(1f).setDuration(240L).setInterpolator(chromeEase).start();
+                if (topBar != null) topBar.animate().translationY(0f).setDuration(260L).setInterpolator(chromeEase).start();
+                if (bottomBar != null) bottomBar.animate().translationY(0f).setDuration(260L).setInterpolator(chromeEase).start();
+                if (centerControls != null) centerControls.animate().scaleX(1f).scaleY(1f).setDuration(240L).setInterpolator(chromeEase).start();
+            } else {
+                chromeRoot.setAlpha(1f);
+                if (topBar != null) topBar.setTranslationY(0f);
+                if (bottomBar != null) bottomBar.setTranslationY(0f);
+                if (centerControls != null) {
+                    centerControls.setScaleX(1f);
+                    centerControls.setScaleY(1f);
+                }
+            }
+        } else {
+            applyVideoImmersiveBars(true);
+            if (animate) {
+                chromeRoot.animate().alpha(0f).setDuration(300L).setInterpolator(chromeEase).withEndAction(() -> {
+                    if (!chromeVisible && chromeRoot != null) chromeRoot.setVisibility(View.GONE);
+                }).start();
+                if (topBar != null) topBar.animate().translationY(topOffset).setDuration(300L).setInterpolator(chromeEase).start();
+                if (bottomBar != null) bottomBar.animate().translationY(botOffset).setDuration(300L).setInterpolator(chromeEase).start();
+                if (centerControls != null) centerControls.animate().scaleX(0.92f).scaleY(0.92f).setDuration(280L).setInterpolator(chromeEase).start();
+            } else {
+                chromeRoot.setAlpha(0f);
+                chromeRoot.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void scheduleAutoHide() {
+        handler.removeCallbacks(autoHideChrome);
+        if (!isFinishing() && !isAudioMode && chromeVisible && !userSeeking && !locked && !inPipMode) {
+            if (engine == null || engine.isPlaying()) {
+                handler.postDelayed(autoHideChrome, AUTO_HIDE_DELAY_MS);
+            }
+        }
+    }
+
+    private void forceScheduleAutoHideOnStart() {
+        handler.removeCallbacks(autoHideChrome);
+        if (!isFinishing() && !isAudioMode && chromeVisible && !userSeeking && !locked && !inPipMode) {
+            handler.postDelayed(autoHideChrome, AUTO_HIDE_DELAY_MS);
+        }
+    }
+
+    private void showMoreMenu() {
+        if (currentPath == null) return;
+        File f = new File(currentPath);
+        if (!f.exists()) return;
+        handler.removeCallbacks(autoHideChrome);
+        String mime = FormatUtils.guessMimeType(f.getName());
+        FileItem item = new FileItem(f.getName(), f.getAbsolutePath(), f.length(),
+                f.lastModified(), false, mime, 0);
+        FileActionMenuHelper.showForViewer(this, item, false, () -> {
+            if (currentPath == null || !new File(currentPath).exists()) finish();
+        }, (oldFile, newFile) -> {
+            String oldP = oldFile.getAbsolutePath();
+            String newP = newFile.getAbsolutePath();
+            currentPath = newP;
+            if (playlist != null) {
+                for (int i = 0; i < playlist.size(); i++) {
+                    if (oldP.equals(playlist.get(i))) playlist.set(i, newP);
+                }
+            }
+            if (isAudioMode && tvAudioName != null) {
+                tvAudioName.setText(newFile.getName());
+            }
+        });
+    }
+
+    private void openWithExternalApp() {
+        if (currentPath == null) return;
+        try {
+            File f = new File(currentPath);
+            Uri u = FileyContentProvider.uriForFile(f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(u, FormatUtils.guessMimeType(f.getName()));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, "Open with"));
+        } catch (Throwable ignored) {
+            Toast.makeText(this, "No app available to open this file", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void shareCurrent() {
+        if (currentPath == null) return;
+        try {
+            File f = new File(currentPath);
+            Uri u = FileyContentProvider.uriForFile(f);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType(isAudioMode ? "audio/*" : "video/*");
+            share.putExtra(Intent.EXTRA_STREAM, u);
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(share, "Share"));
+        } catch (Throwable ignored) {}
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        saveCurrentResumePosition();
+        if (!isAudioMode && !inPipMode && engine != null && engine.isPlaying()) {
+            engine.pause();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        saveCurrentResumePosition();
+        handler.removeCallbacks(ticker);
+        handler.removeCallbacks(autoHideChrome);
+        handler.removeCallbacks(hideSeekToast);
+        AudioPlaybackService.detachBridge(this);
+        AudioPlaybackService.stop(this);
+        if (engine != null) {
+            engine.release();
+            engine = null;
+        }
+        super.onDestroy();
+    }
+
+    private static String formatSpeed(float s) {
+        if (s == (int) s) return ((int) s) + ".0x";
+        return String.format(Locale.US, "%.2gx", s);
+    }
+
+    private static String formatMs(int ms) {
+        if (ms < 0) ms = 0;
+        int sec = ms / 1000;
+        int h = sec / 3600;
+        int m = (sec % 3600) / 60;
+        int s = sec % 60;
+        if (h > 0) return String.format(Locale.US, "%d:%02d:%02d", h, m, s);
+        return String.format(Locale.US, "%02d:%02d", m, s);
+    }
+}

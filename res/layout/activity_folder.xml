@@ -1,0 +1,463 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_primary"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Normal Top App Bar -->
+        <LinearLayout
+            android:id="@+id/toolbar_normal"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <ImageView
+                android:id="@+id/btn_back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="9dp"
+                android:src="@drawable/ic_kosh_arrow_l"
+                android:tint="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/tv_folder_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/text_primary"
+                android:textSize="19sp" />
+
+            <ImageView
+                android:id="@+id/btn_folder_search"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="8dp"
+                android:src="@drawable/ic_kosh_search"
+                android:tint="@color/text_primary" />
+
+            <ImageView
+                android:id="@+id/btn_new_folder"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="8dp"
+                android:src="@drawable/ic_kosh_plus"
+                android:tint="@color/text_primary" />
+
+            <ImageView
+                android:id="@+id/btn_view_toggle"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="8dp"
+                android:src="@drawable/ic_kosh_grid"
+                android:tint="@color/text_primary" />
+
+            <ImageView
+                android:id="@+id/btn_sort"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="8dp"
+                android:src="@drawable/ic_kosh_filter"
+                android:tint="@color/text_primary" />
+        </LinearLayout>
+
+        <!-- Inline Folder/Category Search Bar -->
+        <LinearLayout
+            android:id="@+id/toolbar_search"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/btn_folder_search_back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="9dp"
+                android:src="@drawable/ic_kosh_arrow_l"
+                android:tint="@color/text_primary" />
+
+            <EditText
+                android:id="@+id/et_folder_search"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="Search here"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_tertiary"
+                android:textSize="16sp" />
+
+            <ImageView
+                android:id="@+id/btn_folder_search_clear"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="8dp"
+                android:src="@drawable/ic_kosh_close"
+                android:tint="@color/text_secondary"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Multi-Select Top Action Bar -->
+        <LinearLayout
+            android:id="@+id/toolbar_selection"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="4dp"
+            android:background="@drawable/bg_flagship_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/btn_sel_close"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="8dp"
+                android:src="@drawable/ic_kosh_x"
+                android:tint="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/tv_sel_count"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp" />
+
+            <ImageView
+                android:id="@+id/btn_sel_all"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_kosh_icon_btn"
+                android:padding="8dp"
+                android:src="@drawable/ic_kosh_check"
+                android:tint="@color/text_primary" />
+        </LinearLayout>
+
+        <!-- Sticky Horizontal Folder Filter Tabs (Category Mode) -->
+        <HorizontalScrollView
+            android:id="@+id/hsv_folder_tabs"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:clipToPadding="false"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/folder_tabs_container"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <View
+            android:id="@+id/divider_folder_tabs"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/surface_rim"
+            android:visibility="gone" />
+
+        <!-- Pill Breadcrumb Bar -->
+        <HorizontalScrollView
+            android:id="@+id/hsv_breadcrumbs"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:clipToPadding="false"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/breadcrumb_container"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Live Background Task Progress Banner -->
+        <LinearLayout
+            android:id="@+id/folder_progress_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_flagship_card"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_folder_progress_label"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_folder_progress_cancel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingStart="12dp"
+                    android:text="@string/action_cancel"
+                    android:textColor="@color/kosh_brick"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/pb_folder_task"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="10dp"
+                android:max="100"
+                android:progressDrawable="@drawable/bg_progress_track" />
+        </LinearLayout>
+
+        <!-- File List & Grid Container inside Soft Rounded Flagship Surface -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="2dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_flagship_sheet_top"
+            android:paddingTop="2dp">
+
+            <ListView
+                android:id="@+id/lv_files"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:divider="@android:color/transparent"
+                android:dividerHeight="5dp"
+                android:fastScrollEnabled="false"
+                android:listSelector="@android:color/transparent"
+                android:paddingStart="16dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="96dp"
+                android:scrollbars="none" />
+
+            <GridView
+                android:id="@+id/gv_files"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:fastScrollEnabled="false"
+                android:horizontalSpacing="6dp"
+                android:listSelector="@android:color/transparent"
+                android:numColumns="3"
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="96dp"
+                android:verticalSpacing="6dp"
+                android:visibility="gone"
+                android:scrollbars="none" />
+
+            <com.filey.manager.ui.CategoryFastScroller
+                android:id="@+id/fast_scroller"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <TextView
+                android:id="@+id/tv_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="@string/empty_folder"
+                android:textColor="@color/text_secondary"
+                android:textSize="15sp"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Floating Luminous Multi-Select Capsule -->
+    <LinearLayout
+        android:id="@+id/bottom_selection_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="60dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="18dp"
+        android:background="@drawable/bg_flagship_pill"
+        android:elevation="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/btn_act_share"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_share"
+            android:tint="@color/text_primary" />
+
+        <ImageView
+            android:id="@+id/btn_act_copy"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_copy"
+            android:tint="@color/text_primary" />
+
+        <ImageView
+            android:id="@+id/btn_act_move"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_move"
+            android:tint="@color/text_primary" />
+
+        <ImageView
+            android:id="@+id/btn_act_rename"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_rename"
+            android:tint="@color/text_primary" />
+
+        <ImageView
+            android:id="@+id/btn_act_zip"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_archive"
+            android:tint="@color/text_primary" />
+
+        <ImageView
+            android:id="@+id/btn_act_fav"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_star"
+            android:tint="@color/kosh_brass" />
+
+        <ImageView
+            android:id="@+id/btn_act_vault"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:contentDescription="Move to Safe folder"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_lock"
+            android:tint="@color/text_primary" />
+
+        <ImageView
+            android:id="@+id/btn_act_delete"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_kosh_trash"
+            android:tint="@color/kosh_brick" />
+    </LinearLayout>
+
+    <!-- Floating Clipboard Paste Capsule -->
+    <LinearLayout
+        android:id="@+id/bottom_paste_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="58dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="18dp"
+        android:background="@drawable/bg_flagship_pill"
+        android:elevation="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/btn_paste_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_flagship_btn_tonal"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:text="@string/action_cancel"
+            android:textColor="@color/text_secondary"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:id="@+id/btn_paste_confirm"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_flagship_btn_pill"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="22dp"
+            android:paddingEnd="22dp"
+            android:text="@string/action_copy_here"
+            android:textColor="@color/text_on_accent"
+            android:textSize="13.5sp" />
+    </LinearLayout>
+</FrameLayout>

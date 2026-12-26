@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_primary"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingTop="20dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="18dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/perm_shield_badge"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="@drawable/bg_flagship_icon_badge">
+
+            <ImageView
+                android:id="@+id/iv_perm_shield"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_kosh_shield"
+                android:tint="@color/accent_blue" />
+        </FrameLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/perm_title"
+            android:textColor="@color/text_primary"
+            android:textSize="26sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/btn_allow_storage"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_flagship_btn_pill"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:text="Allow access"
+        android:textColor="@color/text_on_accent"
+        android:textSize="14.5sp" />
+
+    <TextView
+        android:id="@+id/btn_perm_exit"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="14dp"
+        android:paddingBottom="6dp"
+        android:text="Not now"
+        android:textColor="@color/text_tertiary"
+        android:textSize="12.5sp" />
+</LinearLayout>

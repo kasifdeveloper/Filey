@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Layer 1: Sculpted Back Folder Shell (Warm Deep Brass) -->
+    <path
+        android:fillColor="#9B7C4B"
+        android:pathData="M27,36.5C27,33.46 29.46,31 32.5,31H45.2C46.9,31 48.5,31.78 49.55,33.12L52.6,37H75.5C78.54,37 81,39.46 81,42.5V71.5C81,74.54 78.54,77 75.5,77H32.5C29.46,77 27,74.54 27,71.5V36.5Z" />
+
+    <!-- Layer 2: Elevated Crisp Ivory Document Sheet -->
+    <path
+        android:fillColor="#F6F3EC"
+        android:pathData="M33,43C33,40.79 34.79,39 37,39H71C73.21,39 75,40.79 75,43V56H33V43Z" />
+
+    <!-- Subtle document header lines on ivory sheet -->
+    <path
+        android:fillColor="#D4CBBF"
+        android:pathData="M39,43.2H55C55.66,43.2 56.2,43.74 56.2,44.4C56.2,45.06 55.66,45.6 55,45.6H39C38.34,45.6 37.8,45.06 37.8,44.4C37.8,43.74 38.34,43.2 39,43.2Z" />
+
+    <!-- Layer 3: Front Luminous Champagne-Brass Pocket -->
+    <path
+        android:fillColor="#D6B887"
+        android:pathData="M27,51.5C27,48.46 29.46,46 32.5,46H75.5C78.54,46 81,48.46 81,51.5V71.5C81,74.54 78.54,77 75.5,77H32.5C29.46,77 27,74.54 27,71.5V51.5Z" />
+
+    <!-- Specular Top Highlight Rim on Front Pocket -->
+    <path
+        android:fillColor="#EDE0C7"
+        android:fillAlpha="0.65"
+        android:pathData="M32.5,46H75.5C77.5,46 79.25,47.06 80.22,48.65C79.22,47.82 77.94,47.32 76.5,47.32H31.5C30.06,47.32 28.78,47.82 27.78,48.65C28.75,47.06 30.5,46 32.5,46Z" />
+
+    <!-- Layer 4: Signature Geometric 'F' Precision Emblem -->
+    <path
+        android:fillColor="#161918"
+        android:pathData="M38,54.5C38,53.67 38.67,53 39.5,53H53.5C54.33,53 55,53.67 55,54.5C55,55.33 54.33,56 53.5,56H41.5V60H50C50.83,60 51.5,60.67 51.5,61.5C51.5,62.33 50.83,63 50,63H41.5V68.5C41.5,69.33 40.83,70 40,70H39.5C38.67,70 38,69.33 38,68.5V54.5Z" />
+
+    <!-- Accent Precision Dot -->
+    <path
+        android:fillColor="#161918"
+        android:fillAlpha="0.35"
+        android:pathData="M68,61.5A3.2,3.2 0 1,1 61.6,61.5A3.2,3.2 0 1,1 68,61.5Z" />
+</vector>
