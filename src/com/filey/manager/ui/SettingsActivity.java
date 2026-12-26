@@ -72,7 +72,7 @@ public class SettingsActivity extends BaseFileyActivity {
         });
         rowAbout.setOnClickListener(v ->
                 KoshDialog.info(this, R.drawable.ic_kosh_info, "Filey",
-                        "Version 4.17.1",
+                        "Version 4.18.2",
                         "Close"));
     }
 

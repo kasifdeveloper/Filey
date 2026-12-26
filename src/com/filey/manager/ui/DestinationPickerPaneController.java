@@ -20,6 +20,7 @@ import com.filey.manager.service.FileTaskService;
 import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -180,6 +181,10 @@ public class DestinationPickerPaneController {
     }
 
     private void renderDir() {
+        renderDir(0);
+    }
+
+    private void renderDir(int navDir) {
         if (currentDir == null) return;
         boolean atRoot = rootDir != null && currentDir.getAbsolutePath().equals(rootDir.getAbsolutePath());
         btnUp.setVisibility(atRoot ? View.GONE : View.VISIBLE);
@@ -217,7 +222,7 @@ public class DestinationPickerPaneController {
             rlp.bottomMargin = gap;
             row.setOnClickListener(v -> {
                 currentDir = d;
-                renderDir();
+                renderDir(1);
             });
 
             FrameLayout tile = new FrameLayout(activity);
@@ -256,6 +261,18 @@ public class DestinationPickerPaneController {
 
             foldersContainer.addView(row, rlp);
         }
+        if (navDir != 0 && !MotionSpec.isReducedMotion(activity)) {
+            foldersContainer.animate().cancel();
+            float dx = ThemeHelper.dp(activity, 20f) * navDir;
+            foldersContainer.setAlpha(0.55f);
+            foldersContainer.setTranslationX(dx);
+            foldersContainer.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(190L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .start();
+        }
     }
 
     private void navigateUp() {
@@ -264,7 +281,7 @@ public class DestinationPickerPaneController {
         File parent = currentDir.getParentFile();
         if (parent != null) {
             currentDir = parent;
-            renderDir();
+            renderDir(-1);
         }
     }
 

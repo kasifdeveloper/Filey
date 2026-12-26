@@ -34,6 +34,7 @@ import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FileRouter;
 import com.filey.manager.util.FormatUtils;
 import com.filey.manager.util.MimeUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.ByteArrayOutputStream;
@@ -592,7 +593,11 @@ public class TextOverlayController {
 
     private void toggleSearchBar(boolean show) {
         searchOpen = show;
-        searchBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            MotionSpec.slideInFromTop(searchBar, 14f, MotionSpec.DUR_SHORT);
+        } else {
+            MotionSpec.slideOutToTop(searchBar, 12f, 150L);
+        }
         int accent = AccentPalette.getAccentColor(activity);
         ivSearch.setColorFilter(show ? accent : activity.getColor(R.color.text_primary));
         if (show) {

@@ -48,6 +48,7 @@ import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FileRouter;
 import com.filey.manager.util.FormatUtils;
 import com.filey.manager.util.PermissionHelper;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import android.database.Cursor;
@@ -385,7 +386,7 @@ public class MainActivity extends BaseFileyActivity
 
         // Collections
         wireCard(R.id.card_col_starred, () -> openFavoritesInWindow("Starred"));
-        wireCard(R.id.card_col_safe_folder, () -> startActivity(new Intent(this, VaultActivity.class)));
+        wireCard(R.id.card_col_safe_folder, this::openSafeFolder);
         findViewById(R.id.btn_collections_more).setOnClickListener(this::showCollectionsMenu);
 
         // All storage
@@ -467,9 +468,19 @@ public class MainActivity extends BaseFileyActivity
         ThemeHelper.tintBadge(findViewById(R.id.badge_drawer_settings), findViewById(R.id.iv_drawer_settings), getColor(R.color.text_secondary), this);
     }
 
+    private void openSafeFolder() {
+        startActivity(new Intent(this, VaultActivity.class));
+        if (!MotionSpec.isReducedMotion(this)) {
+            overridePendingTransition(R.anim.vault_enter, R.anim.viewer_stay);
+        }
+    }
+
     private void launchFromDrawer(Class<?> target) {
         reopenDrawerOnResume = true;
         startActivity(new Intent(this, target));
+        if (target == VaultActivity.class && !MotionSpec.isReducedMotion(this)) {
+            overridePendingTransition(R.anim.vault_enter, R.anim.viewer_stay);
+        }
     }
 
     private void openDrawerInstant() {
@@ -498,7 +509,7 @@ public class MainActivity extends BaseFileyActivity
         if (!hidden) {
             actions.add(new FileActionMenuHelper.SheetAction(
                     R.drawable.ic_kosh_shield, "Open Safe folder", accent, false,
-                    () -> startActivity(new Intent(this, VaultActivity.class))));
+                    this::openSafeFolder));
         }
         FileActionMenuHelper.showCustomTwoColumnMenu(
                 this, null, R.drawable.ic_kosh_shield, accent,
@@ -807,30 +818,52 @@ public class MainActivity extends BaseFileyActivity
     private void openDrawer() {
         if (drawerOpen) return;
         drawerOpen = true;
+        drawerScrim.animate().cancel();
         drawerScrim.setVisibility(View.VISIBLE);
         drawerScrim.setAlpha(0f);
-        drawerScrim.animate().alpha(1f).setDuration(180).start();
+        drawerScrim.animate()
+                .alpha(1f)
+                .setDuration(MotionSpec.DUR_MEDIUM)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .setListener(null)
+                .start();
 
+        drawerPanel.animate().cancel();
         drawerPanel.setVisibility(View.VISIBLE);
         float startX = -ThemeHelper.dp(this, 298f);
         drawerPanel.setTranslationX(startX);
-        drawerPanel.animate().translationX(0f).setDuration(220).start();
+        drawerPanel.animate()
+                .translationX(0f)
+                .setDuration(MotionSpec.DUR_MEDIUM)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .setListener(null)
+                .start();
     }
 
     private void closeDrawer() {
         if (!drawerOpen) return;
         drawerOpen = false;
-        drawerScrim.animate().alpha(0f).setDuration(160)
-                .withEndAction(() -> drawerScrim.setVisibility(View.GONE)).start();
+        drawerScrim.animate().cancel();
+        drawerScrim.animate()
+                .alpha(0f)
+                .setDuration(MotionSpec.DUR_EXIT)
+                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                .withEndAction(() -> drawerScrim.setVisibility(View.GONE))
+                .start();
         float endX = -ThemeHelper.dp(this, 298f);
-        drawerPanel.animate().translationX(endX).setDuration(180)
-                .withEndAction(() -> drawerPanel.setVisibility(View.GONE)).start();
+        drawerPanel.animate().cancel();
+        drawerPanel.animate()
+                .translationX(endX)
+                .setDuration(MotionSpec.DUR_EXIT)
+                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                .withEndAction(() -> drawerPanel.setVisibility(View.GONE))
+                .start();
     }
 
     // ==================== INSTANT FTS4 SEARCH OVERLAY ====================
 
     private void openSearchOverlay() {
-        searchOverlay.setVisibility(View.VISIBLE);
+        MotionSpec.slideInFromBottom(searchOverlay, 18f, MotionSpec.DUR_SHORT);
         etSearch.requestFocus();
         showKeyboard(etSearch);
         renderSearchEmptyContent();
@@ -839,7 +872,7 @@ public class MainActivity extends BaseFileyActivity
     private void closeSearchOverlay() {
         hideKeyboard(etSearch);
         etSearch.setText("");
-        searchOverlay.setVisibility(View.GONE);
+        MotionSpec.slideOutToBottom(searchOverlay, 14f, 160L);
     }
 
     private void setupSearch() {
@@ -1129,13 +1162,25 @@ public class MainActivity extends BaseFileyActivity
     private void animatePaneEnter(View paneView) {
         if (paneView == null) return;
         paneView.animate().cancel();
-        paneView.setAlpha(0.88f);
-        paneView.setTranslationY(ThemeHelper.dp(this, 10f));
+        if (MotionSpec.isReducedMotion(this)) {
+            paneView.setAlpha(1f);
+            paneView.setTranslationY(0f);
+            paneView.setScaleX(1f);
+            paneView.setScaleY(1f);
+            return;
+        }
+        paneView.setAlpha(0f);
+        paneView.setTranslationY(ThemeHelper.dp(this, 18f));
+        paneView.setScaleX(0.985f);
+        paneView.setScaleY(0.985f);
         paneView.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(110L)
-                .setInterpolator(paneDecel)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(230L)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .setListener(null)
                 .start();
     }
 
@@ -1431,8 +1476,9 @@ public class MainActivity extends BaseFileyActivity
             inWindowHost.animate().cancel();
             inWindowHost.animate()
                     .alpha(0f)
-                    .setDuration(105L)
-                    .setInterpolator(paneDecel)
+                    .translationY(ThemeHelper.dp(this, 14f))
+                    .setDuration(170L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
                     .withEndAction(() -> {
                         if (activeTab == TAB_HOME) {
                             hideAllInWindowPanes();
@@ -1517,24 +1563,50 @@ public class MainActivity extends BaseFileyActivity
         v.setVisibility(View.VISIBLE);
         v.bringToFront();
         v.requestApplyInsets();
+        if (MotionSpec.isReducedMotion(this)) {
+            v.setAlpha(1f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            return;
+        }
         v.setAlpha(0f);
+        v.setScaleX(0.96f);
+        v.setScaleY(0.96f);
         v.animate()
                 .alpha(1f)
-                .setDuration(130L)
-                .setInterpolator(paneDecel)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(MotionSpec.DUR_SHORT)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                 .start();
     }
 
     private void hideViewerOverlayView(View v) {
         if (v == null) return;
         v.animate().cancel();
+        if (MotionSpec.isReducedMotion(this)) {
+            v.setVisibility(View.GONE);
+            v.setAlpha(1f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            if (imageOverlayHost != null && !isAnyViewerOverlayShowing()) {
+                imageOverlayHost.setVisibility(View.GONE);
+                ThemeHelper.applySystemBars(this);
+            }
+            return;
+        }
         v.animate()
                 .alpha(0f)
-                .setDuration(110L)
-                .setInterpolator(paneDecel)
+                .scaleX(0.96f)
+                .scaleY(0.96f)
+                .setDuration(160L)
+                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
                 .withEndAction(() -> {
                     v.setVisibility(View.GONE);
                     v.setAlpha(1f);
+                    v.setScaleX(1f);
+                    v.setScaleY(1f);
                     v.setTranslationY(0f);
                     if (imageOverlayHost != null && !isAnyViewerOverlayShowing()) {
                         imageOverlayHost.setVisibility(View.GONE);
@@ -1626,10 +1698,12 @@ public class MainActivity extends BaseFileyActivity
                                        boolean playing, boolean hasNext, int posMs, int durMs) {
         if (audioMiniPlayer == null) return;
         if (!active) {
-            audioMiniPlayer.setVisibility(View.GONE);
+            MotionSpec.slideOutToBottom(audioMiniPlayer, 22f, 170L);
             return;
         }
-        audioMiniPlayer.setVisibility(View.VISIBLE);
+        if (audioMiniPlayer.getVisibility() != View.VISIBLE) {
+            MotionSpec.slideInFromBottom(audioMiniPlayer, 26f, MotionSpec.DUR_MEDIUM);
+        }
         int accent = AccentPalette.getAccentColor(this);
         if (btnMiniPlayWrap != null && btnMiniPlayWrap.getBackground() != null) {
             btnMiniPlayWrap.getBackground().mutate().setTint(accent);

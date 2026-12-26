@@ -23,6 +23,7 @@ import com.filey.manager.data.VaultStore;
 import com.filey.manager.ui.view.ImagePagerView;
 import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.ByteArrayInputStream;
@@ -122,9 +123,11 @@ public final class VaultImageOverlay {
         pagerView.setOnSingleTapListener(() -> {
             if (!showing || closing) return;
             chromeVisible = !chromeVisible;
-            int vis = chromeVisible ? View.VISIBLE : View.GONE;
-            topBar.setVisibility(vis);
-            if (chromeVisible) topBar.setAlpha(1f);
+            if (chromeVisible) {
+                MotionSpec.slideInFromTop(topBar, 12f, 180L);
+            } else {
+                MotionSpec.slideOutToTop(topBar, 12f, 150L);
+            }
             ThemeHelper.setImmersiveFullscreen(activity, !chromeVisible);
         });
 
@@ -213,35 +216,44 @@ public final class VaultImageOverlay {
         if (bottomBar != null) bottomBar.setVisibility(View.GONE);
 
         pagerView.setTranslationY(0f);
-        pagerView.setScaleX(0.96f);
-        pagerView.setScaleY(0.96f);
-        pagerView.setAlpha(0.92f);
+        boolean reduced = MotionSpec.isReducedMotion(activity);
+        pagerView.setScaleX(reduced ? 1f : 0.94f);
+        pagerView.setScaleY(reduced ? 1f : 0.94f);
+        pagerView.setAlpha(reduced ? 1f : 0.6f);
+        if (!reduced) topBar.setAlpha(0f);
 
         rootView.setVisibility(View.VISIBLE);
         hostContainer.setVisibility(View.VISIBLE);
         applyDarkSystemBarIcons(true);
         loadCurrentFresh();
 
-        pagerView.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .alpha(1f)
-                .setDuration(105L)
-                .setInterpolator(decel)
-                .start();
+        if (!reduced) {
+            topBar.animate().alpha(1f).setDuration(180L).setInterpolator(MotionSpec.EMPHASIZED_DECEL).start();
+            pagerView.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .alpha(1f)
+                    .setDuration(MotionSpec.DUR_SHORT)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .start();
+        }
     }
 
     public void close() {
         if (!showing || closing) return;
         closing = true;
         ThemeHelper.setImmersiveFullscreen(activity, false);
-        topBar.animate().alpha(0f).setDuration(85L).start();
+        if (MotionSpec.isReducedMotion(activity)) {
+            finishCloseCleanup();
+            return;
+        }
+        topBar.animate().alpha(0f).setDuration(130L).setInterpolator(MotionSpec.EMPHASIZED_ACCEL).start();
         pagerView.animate()
-                .scaleX(0.94f)
-                .scaleY(0.94f)
+                .scaleX(0.93f)
+                .scaleY(0.93f)
                 .alpha(0f)
-                .setDuration(105L)
-                .setInterpolator(decel)
+                .setDuration(170L)
+                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
                 .withEndAction(this::finishCloseCleanup)
                 .start();
     }

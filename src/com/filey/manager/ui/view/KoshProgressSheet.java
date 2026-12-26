@@ -6,7 +6,9 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -19,7 +21,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -29,6 +30,7 @@ import android.widget.TextView;
 import com.filey.manager.R;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 /**
@@ -43,6 +45,9 @@ public final class KoshProgressSheet {
 
     private final Activity activity;
     private final Dialog dialog;
+    private final View cardView;
+    private final ImageView ivHeaderIcon;
+    private final boolean isDanger;
     private final TextView tvTitle;
     private final TextView tvSubtitle;
     private final TextView tvTelemetry;
@@ -60,6 +65,7 @@ public final class KoshProgressSheet {
     public KoshProgressSheet(Activity activity, int iconRes, boolean danger,
                              String initialTitle, boolean allowHide, Runnable onCancel) {
         this.activity = activity;
+        this.isDanger = danger;
         this.dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(false);
@@ -72,6 +78,7 @@ public final class KoshProgressSheet {
         int trackColor = ThemeHelper.withAlpha(accent, 42);
 
         LinearLayout card = new LinearLayout(activity);
+        this.cardView = card;
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setColor(activity.getColor(R.color.bg_card));
@@ -93,6 +100,7 @@ public final class KoshProgressSheet {
         iconBox.setBackground(iconBg);
         int boxSz = ThemeHelper.dp(activity, 44);
         ImageView iv = new ImageView(activity);
+        this.ivHeaderIcon = iv;
         iv.setImageResource(iconRes);
         iv.setColorFilter(accent);
         int iconSz = ThemeHelper.dp(activity, 22);
@@ -229,14 +237,20 @@ public final class KoshProgressSheet {
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
 
-        card.setTranslationY(ThemeHelper.dp(activity, 28));
-        card.setAlpha(0f);
-        card.animate()
-                .translationY(0f)
-                .alpha(1f)
-                .setDuration(200)
-                .setInterpolator(new DecelerateInterpolator())
-                .start();
+        if (!MotionSpec.isReducedMotion(activity)) {
+            card.setTranslationY(ThemeHelper.dp(activity, 32));
+            card.setAlpha(0f);
+            card.setScaleX(0.97f);
+            card.setScaleY(0.97f);
+            card.animate()
+                    .translationY(0f)
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(240L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .start();
+        }
     }
 
     public static KoshProgressSheet show(Activity activity, int iconRes, boolean danger,
@@ -379,9 +393,38 @@ public final class KoshProgressSheet {
             progressView.setTargetProgress(finalTarget, () -> {
                 if (dismissed) return;
                 tvPercent.setText("100%");
-                MAIN.postDelayed(this::dismissImmediately, COMPLETE_HOLD_MS);
+                progressView.stopShimmer();
+                if (!isDanger && ivHeaderIcon != null && !MotionSpec.isReducedMotion(activity)) {
+                    ivHeaderIcon.setImageResource(R.drawable.ic_kosh_check);
+                    ivHeaderIcon.setScaleX(0.55f);
+                    ivHeaderIcon.setScaleY(0.55f);
+                    ivHeaderIcon.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(210L)
+                            .setInterpolator(MotionSpec.SPRING_SOFT)
+                            .start();
+                }
+                MAIN.postDelayed(this::animateDismissOut, 210L);
             });
         });
+    }
+
+    private void animateDismissOut() {
+        if (dismissed) return;
+        if (cardView == null || MotionSpec.isReducedMotion(activity)
+                || activity.isFinishing() || activity.isDestroyed()) {
+            dismissImmediately();
+            return;
+        }
+        cardView.animate().cancel();
+        cardView.animate()
+                .translationY(ThemeHelper.dp(activity, 24))
+                .alpha(0f)
+                .setDuration(150L)
+                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                .withEndAction(this::dismissImmediately)
+                .start();
     }
 
     /** Immediate synchronous dismiss (used on Hide tap, Cancel, or Activity.onPause). */
@@ -430,14 +473,17 @@ public final class KoshProgressSheet {
     private static final class SmoothProgressTrackView extends View {
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shimmerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF trackRect = new RectF();
         private final RectF fillRect = new RectF();
         private float displayProgress = 0f;
         private float targetProgress = 0f;
         private boolean indeterminate = false;
         private float sweepPhase = 0f;
+        private float shimmerPhase = 0f;
         private ValueAnimator chaseAnim;
         private ValueAnimator sweepAnim;
+        private ValueAnimator shimmerAnim;
         private OnDisplayProgressChanged listener;
         private Runnable pendingReachedCallback;
 
@@ -468,6 +514,31 @@ public final class KoshProgressSheet {
                 return;
             }
             ensureChaseLoop();
+            if (clamped > 0f && clamped < 0.995f) {
+                ensureShimmerLoop();
+            }
+        }
+
+        private void ensureShimmerLoop() {
+            if (indeterminate || MotionSpec.isReducedMotion(getContext())) return;
+            if (shimmerAnim != null && shimmerAnim.isRunning()) return;
+            shimmerAnim = ValueAnimator.ofFloat(0f, 1f);
+            shimmerAnim.setDuration(1350L);
+            shimmerAnim.setRepeatCount(ValueAnimator.INFINITE);
+            shimmerAnim.setInterpolator(new LinearInterpolator());
+            shimmerAnim.addUpdateListener(a -> {
+                shimmerPhase = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            shimmerAnim.start();
+        }
+
+        void stopShimmer() {
+            if (shimmerAnim != null) {
+                shimmerAnim.cancel();
+                shimmerAnim = null;
+            }
+            invalidate();
         }
 
         private void ensureChaseLoop() {
@@ -543,6 +614,10 @@ public final class KoshProgressSheet {
                 sweepAnim.cancel();
                 sweepAnim = null;
             }
+            if (shimmerAnim != null) {
+                shimmerAnim.cancel();
+                shimmerAnim = null;
+            }
         }
 
         @Override
@@ -570,9 +645,22 @@ public final class KoshProgressSheet {
                     canvas.drawRoundRect(fillRect, r, r, fillPaint);
                 }
             } else if (displayProgress > 0.001f) {
-                float fillW = Math.max(h, w * displayProgress);
-                fillRect.set(0f, 0f, Math.min(w, fillW), h);
+                float fillW = Math.min(w, Math.max(h, w * displayProgress));
+                fillRect.set(0f, 0f, fillW, h);
                 canvas.drawRoundRect(fillRect, r, r, fillPaint);
+                if (shimmerAnim != null && shimmerAnim.isRunning() && displayProgress < 0.995f && fillW > h * 2f) {
+                    float bandW = Math.max(h * 3f, fillW * 0.32f);
+                    float cx = -bandW + (fillW + bandW * 2f) * shimmerPhase;
+                    shimmerPaint.setShader(new LinearGradient(
+                            cx - bandW * 0.5f, 0f, cx + bandW * 0.5f, 0f,
+                            new int[]{0x00FFFFFF, 0x48FFFFFF, 0x00FFFFFF},
+                            new float[]{0f, 0.5f, 1f},
+                            Shader.TileMode.CLAMP));
+                    canvas.save();
+                    canvas.clipRect(0f, 0f, fillW, h);
+                    canvas.drawRoundRect(fillRect, r, r, shimmerPaint);
+                    canvas.restore();
+                }
             }
         }
     }

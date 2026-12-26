@@ -22,6 +22,7 @@ import android.widget.TextView;
 
 import com.filey.manager.R;
 import com.filey.manager.util.AccentPalette;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 /**
@@ -409,9 +410,13 @@ public final class KoshDialog {
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
 
-        swipeHost.setTranslationY(ThemeHelper.dp(a, 24));
-        swipeHost.setScaleX(0.94f);
-        swipeHost.setScaleY(0.94f);
+        if (MotionSpec.isReducedMotion(a)) {
+            d.show();
+            return;
+        }
+        swipeHost.setTranslationY(ThemeHelper.dp(a, 20));
+        swipeHost.setScaleX(0.92f);
+        swipeHost.setScaleY(0.92f);
         swipeHost.setAlpha(0f);
         d.show();
         swipeHost.animate()
@@ -419,8 +424,8 @@ public final class KoshDialog {
                 .scaleX(1f)
                 .scaleY(1f)
                 .alpha(1f)
-                .setDuration(180L)
-                .setInterpolator(new DecelerateInterpolator(2f))
+                .setDuration(240L)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                 .start();
     }
 }

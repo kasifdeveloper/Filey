@@ -52,6 +52,7 @@ import com.filey.manager.service.FileTaskService;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FileRouter;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -600,26 +601,39 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         if (sel) {
             toolbarNormal.setVisibility(View.GONE);
             if (toolbarSearch != null) toolbarSearch.setVisibility(View.GONE);
-            toolbarSelection.setVisibility(View.VISIBLE);
+            if (toolbarSelection.getVisibility() != View.VISIBLE) {
+                MotionSpec.slideInFromTop(toolbarSelection, 14f, MotionSpec.DUR_SHORT);
+            }
         } else {
-            toolbarSelection.setVisibility(View.GONE);
+            if (toolbarSelection.getVisibility() == View.VISIBLE) {
+                toolbarSelection.setVisibility(View.GONE);
+            }
             toolbarNormal.setVisibility(folderSearchOpen ? View.GONE : View.VISIBLE);
             if (toolbarSearch != null) toolbarSearch.setVisibility(folderSearchOpen ? View.VISIBLE : View.GONE);
         }
-        bottomSelectionBar.setVisibility(sel ? View.VISIBLE : View.GONE);
         if (sel) {
+            if (bottomSelectionBar.getVisibility() != View.VISIBLE) {
+                MotionSpec.slideInFromBottom(bottomSelectionBar, 24f, MotionSpec.DUR_SHORT);
+            }
             int cnt = adapter.getSelectedCount();
             long selBytes = adapter.getSelectedTotalBytes();
             tvSelCount.setText(selBytes > 0 ? cnt + " selected \u00B7 " + FormatUtils.formatSize(selBytes) : cnt + " selected");
-            bottomPasteBar.setVisibility(View.GONE);
+            MotionSpec.slideOutToBottom(bottomPasteBar, 20f, 150L);
         } else {
+            MotionSpec.slideOutToBottom(bottomSelectionBar, 20f, 160L);
             updatePasteBar();
         }
     }
 
     private void updatePasteBar() {
         boolean show = !adapter.isSelectionMode() && isWritableDirectory() && FileClipboard.hasItems();
-        bottomPasteBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            if (bottomPasteBar.getVisibility() != View.VISIBLE) {
+                MotionSpec.slideInFromBottom(bottomPasteBar, 26f, MotionSpec.DUR_MEDIUM);
+            }
+        } else {
+            MotionSpec.slideOutToBottom(bottomPasteBar, 20f, 160L);
+        }
         if (show) {
             boolean isMove = FileClipboard.getMode() == FileClipboard.MODE_MOVE;
             btnPasteConfirm.setText(isMove ? R.string.action_move_here : R.string.action_copy_here);
@@ -675,18 +689,19 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
     }
 
     private void playDirectionalGlide(int navDir) {
-        if (navDir == 0) return;
+        if (navDir == 0 || MotionSpec.isReducedMotion(activity)) return;
         View target = (lvFiles != null && lvFiles.getVisibility() == View.VISIBLE) ? lvFiles : gvFiles;
         if (target == null) return;
-        float shift = ThemeHelper.dp(activity, 14) * (navDir > 0 ? 1f : -1f);
+        float shift = ThemeHelper.dp(activity, 22) * (navDir > 0 ? 1f : -1f);
         target.animate().cancel();
-        target.setAlpha(0.86f);
+        target.setAlpha(0.75f);
         target.setTranslationX(shift);
         target.animate()
                 .alpha(1f)
                 .translationX(0f)
-                .setDuration(130)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
+                .setDuration(210L)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .setListener(null)
                 .start();
     }
 
@@ -1014,7 +1029,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         if (toolbarSearch == null || etFolderSearch == null) return;
         folderSearchOpen = true;
         toolbarNormal.setVisibility(View.GONE);
-        toolbarSearch.setVisibility(View.VISIBLE);
+        MotionSpec.slideInFromTop(toolbarSearch, 14f, MotionSpec.DUR_SHORT);
         etFolderSearch.requestFocus();
         try {
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);

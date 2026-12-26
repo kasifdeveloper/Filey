@@ -5,10 +5,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 
 import com.filey.manager.R;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.PermissionHelper;
+import com.filey.manager.util.ThemeHelper;
 
 public class SplashActivity extends BaseFileyActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -28,14 +29,20 @@ public class SplashActivity extends BaseFileyActivity {
         setContentView(R.layout.activity_splash);
 
         View group = findViewById(R.id.splash_brand_group);
-        group.setAlpha(0f);
-        group.setTranslationY(10f);
-        group.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(240)
-                .setInterpolator(new DecelerateInterpolator())
-                .start();
+        if (!MotionSpec.isReducedMotion(this)) {
+            group.setAlpha(0f);
+            group.setTranslationY(ThemeHelper.dp(this, 12f));
+            group.setScaleX(0.94f);
+            group.setScaleY(0.94f);
+            group.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(280L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .start();
+        }
 
         handler.postDelayed(routeRunnable, 340);
     }

@@ -1,5 +1,6 @@
 package com.filey.manager.ui.view;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -10,6 +11,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.util.ArrayList;
@@ -18,7 +20,8 @@ import java.util.List;
 /**
  * Pure-Java 3x3 tactile Pattern Lock view for Filey Safe Folder 3.0.
  * - Automatic intermediate-node bridging (e.g. 0->2 bridges 1, 0->8 bridges 4)
- * - Live smooth finger trail, halo rings, haptic ticks, and timed error state
+ * - Live smooth finger trail, expanding node ripple rings, active dot pop, haptic ticks,
+ *   and damped horizontal shake on error
  */
 public class VaultPatternView extends View {
     public interface OnPatternListener {
@@ -28,6 +31,7 @@ public class VaultPatternView extends View {
 
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ripplePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path linePath = new Path();
 
@@ -35,6 +39,8 @@ public class VaultPatternView extends View {
     private final boolean[] used = new boolean[9];
     private final float[] nodeX = new float[9];
     private final float[] nodeY = new float[9];
+    private final float[] nodePulse = new float[9];
+    private final ValueAnimator[] nodeAnims = new ValueAnimator[9];
 
     private int accentColor = 0xFFC8A96E;
     private int errorColor = 0xFFD9534F;
@@ -73,6 +79,8 @@ public class VaultPatternView extends View {
 
         dotPaint.setStyle(Paint.Style.FILL);
         haloPaint.setStyle(Paint.Style.FILL);
+        ripplePaint.setStyle(Paint.Style.STROKE);
+        ripplePaint.setStrokeWidth(ThemeHelper.dp(ctx, 2f));
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeWidth(ThemeHelper.dp(ctx, 3.5f));
         linePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -93,7 +101,14 @@ public class VaultPatternView extends View {
     public void clearPattern() {
         removeCallbacks(clearRunnable);
         selected.clear();
-        for (int i = 0; i < 9; i++) used[i] = false;
+        for (int i = 0; i < 9; i++) {
+            used[i] = false;
+            nodePulse[i] = 1f;
+            if (nodeAnims[i] != null) {
+                nodeAnims[i].cancel();
+                nodeAnims[i] = null;
+            }
+        }
         errorState = false;
         drawing = false;
         invalidate();
@@ -104,7 +119,43 @@ public class VaultPatternView extends View {
         errorState = true;
         drawing = false;
         invalidate();
+        MotionSpec.shakeHorizontal(this);
         postDelayed(clearRunnable, 650L);
+    }
+
+    private void triggerNodePulse(int idx) {
+        if (idx < 0 || idx >= 9) return;
+        if (nodeAnims[idx] != null) {
+            nodeAnims[idx].cancel();
+            nodeAnims[idx] = null;
+        }
+        if (MotionSpec.isReducedMotion(getContext())) {
+            nodePulse[idx] = 1f;
+            invalidate();
+            return;
+        }
+        nodePulse[idx] = 0f;
+        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(240L);
+        va.setInterpolator(MotionSpec.EMPHASIZED_DECEL);
+        va.addUpdateListener(anim -> {
+            nodePulse[idx] = (float) anim.getAnimatedValue();
+            invalidate();
+        });
+        nodeAnims[idx] = va;
+        va.start();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        removeCallbacks(clearRunnable);
+        for (int i = 0; i < 9; i++) {
+            if (nodeAnims[i] != null) {
+                nodeAnims[i].cancel();
+                nodeAnims[i] = null;
+            }
+        }
     }
 
     @Override
@@ -148,10 +199,22 @@ public class VaultPatternView extends View {
         // Draw 3x3 nodes
         for (int i = 0; i < 9; i++) {
             if (used[i]) {
+                float p = nodePulse[i];
+                // Expanding tactile ripple ring on connect
+                if (p < 0.99f) {
+                    float rippleR = haloRadius * (0.72f + 0.62f * p);
+                    int rippleAlpha = Math.max(0, (int) (135f * (1f - p)));
+                    ripplePaint.setColor(withAlpha(activeColor, rippleAlpha));
+                    canvas.drawCircle(nodeX[i], nodeY[i], rippleR, ripplePaint);
+                }
+                float haloScale = p < 1f ? (0.75f + 0.25f * p) : 1f;
                 haloPaint.setColor(withAlpha(activeColor, 42));
-                canvas.drawCircle(nodeX[i], nodeY[i], haloRadius, haloPaint);
+                canvas.drawCircle(nodeX[i], nodeY[i], haloRadius * haloScale, haloPaint);
+
+                float popBoost = p < 1f ? (float) Math.sin(Math.PI * p) * 0.28f : 0f;
+                float r = activeDotRadius * (1f + popBoost);
                 dotPaint.setColor(activeColor);
-                canvas.drawCircle(nodeX[i], nodeY[i], activeDotRadius, dotPaint);
+                canvas.drawCircle(nodeX[i], nodeY[i], r, dotPaint);
             } else {
                 dotPaint.setColor(idleDotColor);
                 canvas.drawCircle(nodeX[i], nodeY[i], dotRadius, dotPaint);
@@ -225,11 +288,13 @@ public class VaultPatternView extends View {
                 if (!used[mid]) {
                     used[mid] = true;
                     selected.add(mid);
+                    triggerNodePulse(mid);
                 }
             }
         }
         used[target] = true;
         selected.add(target);
+        triggerNodePulse(target);
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
     }
 

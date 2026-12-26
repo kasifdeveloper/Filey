@@ -18,6 +18,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import com.filey.manager.R;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 /**
@@ -30,11 +31,29 @@ public final class KoshBottomSheet {
     private KoshBottomSheet() {}
 
     public static Dialog create(Activity activity, View contentView) {
-        Dialog dialog = new Dialog(activity);
+        final float baseDim = ThemeHelper.isNightActive(activity) ? 0.62f : 0.34f;
+        final SwipeDismissContainer[] containerRef = new SwipeDismissContainer[1];
+        Dialog dialog = new Dialog(activity) {
+            private boolean animatingDismiss = false;
+            @Override
+            public void dismiss() {
+                SwipeDismissContainer c = containerRef[0];
+                if (animatingDismiss || c == null || c.dismissing || !isShowing()
+                        || activity.isFinishing() || activity.isDestroyed()
+                        || MotionSpec.isReducedMotion(activity)) {
+                    try { super.dismiss(); } catch (Throwable ignored) {}
+                    return;
+                }
+                animatingDismiss = true;
+                c.animateProgrammaticDismiss(() -> {
+                    try { super.dismiss(); } catch (Throwable ignored) {}
+                });
+            }
+        };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
-        final float baseDim = ThemeHelper.isNightActive(activity) ? 0.62f : 0.34f;
         SwipeDismissContainer container = new SwipeDismissContainer(activity, dialog, baseDim, true);
+        containerRef[0] = container;
         container.setOrientation(LinearLayout.VERTICAL);
         container.setBackgroundResource(R.drawable.bg_flagship_sheet);
         int padH = ThemeHelper.dp(activity, 20f);
@@ -70,18 +89,27 @@ public final class KoshBottomSheet {
         }
 
         dialog.setOnShowListener(d -> {
-            container.setTranslationY(ThemeHelper.dp(activity, 24f));
-            container.setScaleX(0.98f);
-            container.setScaleY(0.98f);
-            container.setAlpha(0.15f);
+            if (MotionSpec.isReducedMotion(activity)) return;
+            container.setTranslationY(ThemeHelper.dp(activity, 42f));
+            container.setScaleX(0.97f);
+            container.setScaleY(0.97f);
+            container.setAlpha(0f);
             container.animate()
                     .translationY(0f)
                     .scaleX(1f)
                     .scaleY(1f)
                     .alpha(1f)
-                    .setDuration(125L)
-                    .setInterpolator(new DecelerateInterpolator(2.2f))
+                    .setDuration(MotionSpec.DUR_MEDIUM)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                     .start();
+            if (contentView instanceof ViewGroup) {
+                ViewGroup vg = (ViewGroup) contentView;
+                if (vg.getChildCount() == 1 && vg.getChildAt(0) instanceof ViewGroup) {
+                    MotionSpec.staggerReveal((ViewGroup) vg.getChildAt(0), 6, 22L);
+                } else {
+                    MotionSpec.staggerReveal(vg, 6, 22L);
+                }
+            }
         });
         return dialog;
     }
@@ -220,17 +248,34 @@ public final class KoshBottomSheet {
             updateWindowDim(baseDim * (1f - progress * 0.85f));
         }
 
+        public void animateProgrammaticDismiss(Runnable onDone) {
+            dismissing = true;
+            updateWindowDim(0f);
+            float dy = ThemeHelper.dp(getContext(), bottomAnchored ? 32f : 14f);
+            float endScale = bottomAnchored ? 0.97f : 0.93f;
+            animate().cancel();
+            animate()
+                    .translationY(dy)
+                    .scaleX(endScale)
+                    .scaleY(endScale)
+                    .alpha(0f)
+                    .setDuration(165L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                    .withEndAction(onDone)
+                    .start();
+        }
+
         private void animateDismissOut(float h, float vy) {
             dismissing = true;
             long dur = vy > 2000f ? 135L : 185L;
             updateWindowDim(0f);
             animate()
                     .translationY(h * 0.92f)
-                    .scaleX(0.82f)
-                    .scaleY(0.82f)
+                    .scaleX(0.84f)
+                    .scaleY(0.84f)
                     .alpha(0f)
                     .setDuration(dur)
-                    .setInterpolator(decel)
+                    .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
                     .withEndAction(() -> {
                         try {
                             if (dialog != null && dialog.isShowing()) dialog.dismiss();
@@ -246,8 +291,8 @@ public final class KoshBottomSheet {
                     .scaleX(1f)
                     .scaleY(1f)
                     .alpha(1f)
-                    .setDuration(190L)
-                    .setInterpolator(decel)
+                    .setDuration(230L)
+                    .setInterpolator(MotionSpec.SPRING_SOFT)
                     .start();
         }
 

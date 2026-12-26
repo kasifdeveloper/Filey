@@ -61,6 +61,7 @@ import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.ui.view.PdfAnnotationView;
 import com.filey.manager.ui.view.PdfVerticalZoomLayout;
 import com.filey.manager.util.AccentPalette;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -634,7 +635,7 @@ public class PdfOverlayController {
     private void openPdfSearch() {
         if (pdfSearchBar == null || etPdfSearch == null) return;
         pdfSearchOpen = true;
-        pdfSearchBar.setVisibility(View.VISIBLE);
+        MotionSpec.slideInFromTop(pdfSearchBar, 14f, MotionSpec.DUR_SHORT);
         etPdfSearch.requestFocus();
         try {
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
@@ -660,7 +661,7 @@ public class PdfOverlayController {
                 if (imm != null) imm.hideSoftInputFromWindow(etPdfSearch.getWindowToken(), 0);
             } catch (Throwable ignored) {}
         }
-        if (pdfSearchBar != null) pdfSearchBar.setVisibility(View.GONE);
+        MotionSpec.slideOutToTop(pdfSearchBar, 12f, 150L);
     }
 
     private void runPdfSearchNow(final String query) {
@@ -1345,8 +1346,13 @@ public class PdfOverlayController {
         annotationView.setEditMode(enabled);
         viewActions.setVisibility(enabled ? View.GONE : View.VISIBLE);
         btnSaveCopy.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        btnEditFab.setVisibility(enabled ? View.GONE : View.VISIBLE);
-        markupBar.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        if (enabled) {
+            MotionSpec.popOutGone(btnEditFab, 150L);
+            MotionSpec.slideInFromBottom(markupBar, 18f, MotionSpec.DUR_SHORT);
+        } else {
+            MotionSpec.slideOutToBottom(markupBar, 16f, 160L);
+            MotionSpec.popIn(btnEditFab, MotionSpec.DUR_SHORT);
+        }
         applyReadingMode();
         if (enabled) {
             pageView.fitToView();

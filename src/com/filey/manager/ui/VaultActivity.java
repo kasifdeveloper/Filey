@@ -1,6 +1,7 @@
 package com.filey.manager.ui;
 
-import android.animation.ObjectAnimator;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Outline;
@@ -44,6 +45,7 @@ import com.filey.manager.ui.view.KoshProgressSheet;
 import com.filey.manager.ui.view.VaultPatternView;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -83,7 +85,7 @@ public class VaultActivity extends BaseFileyActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     // Lock Views
-    private View lockContainer, contentsContainer, pinDotsRow;
+    private View lockContainer, contentsContainer, pinDotsRow, badgeVaultShield;
     private View chooserPanel, pinPanel, patternPanel, btnBio, btnBioKey;
     private TextView tvLockTitle, tvLockSub, btnForgot, btnPinLenToggle;
     private VaultPatternView patternView;
@@ -101,6 +103,8 @@ public class VaultActivity extends BaseFileyActivity {
     private final StringBuilder pinBuffer = new StringBuilder();
     private String firstSetupSecret = null;
     private int authPanelMode = AUTH_PIN;
+    private int prevAuthPanelMode = -1;
+    private int lastRenderedPinLen = 0;
     private int activePinLen = 6;
     private boolean changingLock = false;
     private boolean verifyingAuth = false;
@@ -122,7 +126,10 @@ public class VaultActivity extends BaseFileyActivity {
     private VaultGridAdapter adapter;
     private final LruCache<Long, Bitmap> thumbMemCache = new LruCache<>(96);
     private final Set<Long> thumbInFlight = Collections.synchronizedSet(new HashSet<>());
+    private final Set<Long> justDecodedThumbs = Collections.synchronizedSet(new HashSet<>());
     private volatile boolean vaultFlinging = false;
+    private boolean fabHiddenByScroll = false;
+    private int lastFirstVisibleItem = 0;
 
     private final Runnable lockoutTick = new Runnable() {
         @Override
@@ -200,6 +207,7 @@ public class VaultActivity extends BaseFileyActivity {
         patternPanel = findViewById(R.id.vault_pattern_panel);
         patternView = findViewById(R.id.vault_pattern_view);
         pinDotsRow = findViewById(R.id.vault_pin_dots);
+        badgeVaultShield = findViewById(R.id.badge_vault_shield);
         tvLockTitle = findViewById(R.id.tv_vault_lock_title);
         tvLockSub = findViewById(R.id.tv_vault_lock_sub);
         btnForgot = findViewById(R.id.btn_vault_forgot);
@@ -267,7 +275,7 @@ public class VaultActivity extends BaseFileyActivity {
         ThemeHelper.applyPressScale(btnFabAdd);
         btnLockBack.setOnClickListener(v -> handleLockBack());
         btnBack.setOnClickListener(v -> finish());
-        btnLockNow.setOnClickListener(v -> lockNow());
+        btnLockNow.setOnClickListener(v -> lockNow(true));
         btnForgot.setOnClickListener(v -> confirmResetSafeFolder());
 
         // Lock Chooser cards
@@ -338,7 +346,7 @@ public class VaultActivity extends BaseFileyActivity {
             if (searchBar.getVisibility() == View.VISIBLE) {
                 closeSearchBar();
             } else {
-                searchBar.setVisibility(View.VISIBLE);
+                MotionSpec.slideInFromTop(searchBar, 14f, MotionSpec.DUR_SHORT);
                 etSearch.requestFocus();
                 InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT);
@@ -364,6 +372,23 @@ public class VaultActivity extends BaseFileyActivity {
             listMode = !listMode;
             AppPrefs.setVaultListMode(this, listMode);
             applyGridOrListMode();
+            if (!MotionSpec.isReducedMotion(this)) {
+                if (ivViewToggle != null) {
+                    ivViewToggle.animate().cancel();
+                    ivViewToggle.setScaleX(0.78f);
+                    ivViewToggle.setScaleY(0.78f);
+                    ivViewToggle.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(MotionSpec.DUR_SHORT)
+                            .setInterpolator(MotionSpec.SPRING_SNAPPY).start();
+                }
+                if (gvVault != null && gvVault.getVisibility() == View.VISIBLE) {
+                    gvVault.animate().cancel();
+                    gvVault.setAlpha(0.45f);
+                    gvVault.animate().alpha(1f)
+                            .setDuration(180L)
+                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL).start();
+                }
+            }
         });
 
         btnMore.setOnClickListener(v -> {
@@ -414,7 +439,24 @@ public class VaultActivity extends BaseFileyActivity {
                 }
             }
             @Override
-            public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount, int totalItemCount) {}
+            public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount, int totalItemCount) {
+                if (!unlocked || selectionMode || btnFabAdd == null || btnFabAdd.getVisibility() != View.VISIBLE) return;
+                if (firstVisibleItem > lastFirstVisibleItem && firstVisibleItem >= 2 && !fabHiddenByScroll) {
+                    fabHiddenByScroll = true;
+                    float dy = ThemeHelper.dp(VaultActivity.this, 84f);
+                    btnFabAdd.animate().cancel();
+                    btnFabAdd.animate().translationY(dy).alpha(0f)
+                            .setDuration(170L)
+                            .setInterpolator(MotionSpec.EMPHASIZED_ACCEL).start();
+                } else if ((firstVisibleItem < lastFirstVisibleItem || firstVisibleItem == 0) && fabHiddenByScroll) {
+                    fabHiddenByScroll = false;
+                    btnFabAdd.animate().cancel();
+                    btnFabAdd.animate().translationY(0f).alpha(1f)
+                            .setDuration(MotionSpec.DUR_SHORT)
+                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL).start();
+                }
+                lastFirstVisibleItem = firstVisibleItem;
+            }
         });
 
         // Direct tap = Instant FLAG_SECURE Preview (or toggle in Selection Mode)
@@ -480,10 +522,18 @@ public class VaultActivity extends BaseFileyActivity {
         super.onBackPressed();
     }
 
+    @Override
+    public void finish() {
+        super.finish();
+        if (!MotionSpec.isReducedMotion(this)) {
+            overridePendingTransition(R.anim.viewer_stay, R.anim.vault_exit);
+        }
+    }
+
     private void closeSearchBar() {
         etSearch.setText("");
         searchQuery = "";
-        searchBar.setVisibility(View.GONE);
+        MotionSpec.slideOutToTop(searchBar, 12f, 160L);
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(etSearch.getWindowToken(), 0);
         applyFilterAndSort();
@@ -542,10 +592,27 @@ public class VaultActivity extends BaseFileyActivity {
             if (i > 0) lp.leftMargin = ThemeHelper.dp(this, 8f);
             chip.setLayoutParams(lp);
             chip.setOnClickListener(v -> {
-                    if (activeFilter != filterIdx) {
+                if (activeFilter != filterIdx) {
                     activeFilter = filterIdx;
                     buildFilterChips();
                     applyFilterAndSort();
+                    if (!MotionSpec.isReducedMotion(this)) {
+                        View activeChip = filterChipsRow.getChildAt(filterIdx);
+                        if (activeChip != null) {
+                            activeChip.setScaleX(0.92f);
+                            activeChip.setScaleY(0.92f);
+                            activeChip.animate().scaleX(1f).scaleY(1f)
+                                    .setDuration(180L)
+                                    .setInterpolator(MotionSpec.SPRING_SNAPPY).start();
+                        }
+                        if (gvVault != null && gvVault.getVisibility() == View.VISIBLE) {
+                            gvVault.animate().cancel();
+                            gvVault.setAlpha(0.55f);
+                            gvVault.animate().alpha(1f)
+                                    .setDuration(160L)
+                                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL).start();
+                        }
+                    }
                 }
             });
             filterChipsRow.addView(chip);
@@ -569,16 +636,28 @@ public class VaultActivity extends BaseFileyActivity {
     private void exitSelectionMode() {
         selectionMode = false;
         selectedIds.clear();
-        selectionBar.setVisibility(View.GONE);
-        appBar.setVisibility(View.VISIBLE);
-        btnFabAdd.setVisibility(View.VISIBLE);
+        MotionSpec.slideOutToTop(selectionBar, 12f, 150L);
+        MotionSpec.fadeIn(appBar, MotionSpec.DUR_SHORT);
+        fabHiddenByScroll = false;
+        if (btnFabAdd != null) {
+            btnFabAdd.setTranslationY(0f);
+            MotionSpec.popIn(btnFabAdd, MotionSpec.DUR_SHORT);
+        }
         if (adapter != null) adapter.notifyDataSetChanged();
     }
 
     private void updateSelectionHeader() {
+        boolean entering = selectionBar.getVisibility() != View.VISIBLE;
         appBar.setVisibility(View.GONE);
-        selectionBar.setVisibility(View.VISIBLE);
-        btnFabAdd.setVisibility(View.GONE);
+        if (entering) {
+            MotionSpec.slideInFromTop(selectionBar, 14f, MotionSpec.DUR_SHORT);
+            MotionSpec.popOutGone(btnFabAdd, 150L);
+        } else {
+            selectionBar.setVisibility(View.VISIBLE);
+            if (btnFabAdd != null && btnFabAdd.getVisibility() != View.GONE) {
+                btnFabAdd.setVisibility(View.GONE);
+            }
+        }
         int n = selectedIds.size();
         tvSelCount.setText(n + " selected");
         btnSelAll.setText(n == filteredItems.size() && n > 0 ? "None" : "All");
@@ -700,10 +779,11 @@ public class VaultActivity extends BaseFileyActivity {
         changingLock = true;
         firstSetupSecret = null;
         pinBuffer.setLength(0);
+        lastRenderedPinLen = 0;
         if (patternView != null) patternView.clearPattern();
         authPanelMode = AUTH_CHOOSER;
-        contentsContainer.setVisibility(View.GONE);
-        lockContainer.setVisibility(View.VISIBLE);
+        prevAuthPanelMode = AUTH_CHOOSER;
+        animateToLockScreen();
         refreshLockHeader();
         renderDots();
     }
@@ -713,6 +793,7 @@ public class VaultActivity extends BaseFileyActivity {
         if (isSetup && authPanelMode != AUTH_CHOOSER) {
             firstSetupSecret = null;
             pinBuffer.setLength(0);
+            lastRenderedPinLen = 0;
             if (patternView != null) patternView.clearPattern();
             authPanelMode = AUTH_CHOOSER;
             refreshLockHeader();
@@ -721,8 +802,7 @@ public class VaultActivity extends BaseFileyActivity {
         }
         if (changingLock) {
             changingLock = false;
-            lockContainer.setVisibility(View.GONE);
-            contentsContainer.setVisibility(View.VISIBLE);
+            animateUnlockReveal();
             return;
         }
         finish();
@@ -765,12 +845,7 @@ public class VaultActivity extends BaseFileyActivity {
     }
 
     private void shakePinDots() {
-        if (pinDotsRow == null) return;
-        float d = ThemeHelper.dp(this, 10f);
-        ObjectAnimator anim = ObjectAnimator.ofFloat(pinDotsRow, "translationX",
-                0f, -d, d, -d * 0.7f, d * 0.7f, -d * 0.35f, d * 0.35f, 0f);
-        anim.setDuration(380L);
-        anim.start();
+        MotionSpec.shakeHorizontal(pinDotsRow);
     }
 
     private void refreshLockHeader() {
@@ -778,9 +853,39 @@ public class VaultActivity extends BaseFileyActivity {
         boolean hasLock = store.hasLock();
         boolean isSetup = changingLock || !hasLock;
 
+        boolean panelChanged = (prevAuthPanelMode != -1 && prevAuthPanelMode != authPanelMode);
+        int slideDir = (authPanelMode > prevAuthPanelMode) ? 1 : -1;
+        prevAuthPanelMode = authPanelMode;
+
         chooserPanel.setVisibility(authPanelMode == AUTH_CHOOSER ? View.VISIBLE : View.GONE);
         pinPanel.setVisibility(authPanelMode == AUTH_PIN ? View.VISIBLE : View.GONE);
         patternPanel.setVisibility(authPanelMode == AUTH_PATTERN ? View.VISIBLE : View.GONE);
+
+        if (panelChanged && !MotionSpec.isReducedMotion(this)) {
+            View incoming = authPanelMode == AUTH_CHOOSER ? chooserPanel
+                    : (authPanelMode == AUTH_PIN ? pinPanel : patternPanel);
+            if (incoming != null) {
+                incoming.animate().cancel();
+                float dx = ThemeHelper.dp(this, 20f) * slideDir;
+                incoming.setAlpha(0f);
+                incoming.setTranslationX(dx);
+                incoming.animate()
+                        .alpha(1f)
+                        .translationX(0f)
+                        .setDuration(220L)
+                        .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                        .setListener(null)
+                        .start();
+            }
+            if (tvLockTitle != null) {
+                tvLockTitle.animate().cancel();
+                tvLockTitle.setAlpha(0.35f);
+                tvLockTitle.animate().alpha(1f)
+                        .setDuration(180L)
+                        .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                        .start();
+            }
+        }
 
         btnForgot.setVisibility((hasLock && !changingLock) ? View.VISIBLE : View.GONE);
         boolean showBio = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -976,9 +1081,12 @@ public class VaultActivity extends BaseFileyActivity {
 
     private void renderDots() {
         int filled = pinBuffer.length();
+        int prev = lastRenderedPinLen;
+        lastRenderedPinLen = filled;
         int accent = AccentPalette.getAccentColor(this);
         int empty = getColor(R.color.divider_strong);
         int size = ThemeHelper.dp(this, 10f);
+        boolean animOk = !MotionSpec.isReducedMotion(this);
         for (int i = 0; i < MAX_PIN_DOTS; i++) {
             if (i < activePinLen) {
                 dots[i].setVisibility(View.VISIBLE);
@@ -987,6 +1095,29 @@ public class VaultActivity extends BaseFileyActivity {
                 gd.setSize(size, size);
                 gd.setColor(i < filled ? accent : empty);
                 dots[i].setBackground(gd);
+                if (animOk) {
+                    if (filled > prev && i == filled - 1) {
+                        dots[i].animate().cancel();
+                        dots[i].setScaleX(0.55f);
+                        dots[i].setScaleY(0.55f);
+                        dots[i].animate()
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .setDuration(200L)
+                                .setInterpolator(MotionSpec.SPRING_SOFT)
+                                .start();
+                    } else if (filled < prev && i == filled) {
+                        dots[i].animate().cancel();
+                        dots[i].setScaleX(1.18f);
+                        dots[i].setScaleY(1.18f);
+                        dots[i].animate()
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .setDuration(130L)
+                                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                                .start();
+                    }
+                }
             } else {
                 dots[i].setVisibility(View.GONE);
             }
@@ -1017,10 +1148,121 @@ public class VaultActivity extends BaseFileyActivity {
 
     private void enterUnlockedState() {
         unlocked = true;
-        lockContainer.setVisibility(View.GONE);
-        contentsContainer.setVisibility(View.VISIBLE);
+        fabHiddenByScroll = false;
+        lastFirstVisibleItem = 0;
+        animateUnlockReveal();
         loadVaultItems();
         cleanupIo.execute(() -> VaultStore.get(this).migrateLegacyItemsBackground());
+    }
+
+    private void animateUnlockReveal() {
+        if (MotionSpec.isReducedMotion(this)) {
+            lockContainer.setVisibility(View.GONE);
+            contentsContainer.setVisibility(View.VISIBLE);
+            contentsContainer.setAlpha(1f);
+            contentsContainer.setTranslationY(0f);
+            return;
+        }
+        if (badgeVaultShield != null) {
+            badgeVaultShield.animate().cancel();
+            badgeVaultShield.animate()
+                    .scaleX(1.12f)
+                    .scaleY(1.12f)
+                    .setDuration(140L)
+                    .setInterpolator(MotionSpec.SPRING_SOFT)
+                    .withEndAction(() -> badgeVaultShield.animate()
+                            .scaleX(1f).scaleY(1f)
+                            .setDuration(120L)
+                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL).start())
+                    .start();
+        }
+        lockContainer.animate().cancel();
+        lockContainer.animate()
+                .alpha(0f)
+                .scaleX(1.05f)
+                .scaleY(1.05f)
+                .setDuration(200L)
+                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                .setListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        lockContainer.setVisibility(View.GONE);
+                        lockContainer.setAlpha(1f);
+                        lockContainer.setScaleX(1f);
+                        lockContainer.setScaleY(1f);
+                        lockContainer.animate().setListener(null);
+                    }
+                })
+                .start();
+
+        contentsContainer.animate().cancel();
+        contentsContainer.setVisibility(View.VISIBLE);
+        contentsContainer.setAlpha(0f);
+        contentsContainer.setTranslationY(ThemeHelper.dp(this, 18f));
+        contentsContainer.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(MotionSpec.DUR_MEDIUM)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .setListener(null)
+                .start();
+
+        if (!selectionMode && btnFabAdd != null) {
+            btnFabAdd.animate().cancel();
+            btnFabAdd.setVisibility(View.VISIBLE);
+            btnFabAdd.setTranslationY(0f);
+            btnFabAdd.setAlpha(0f);
+            btnFabAdd.setScaleX(0.82f);
+            btnFabAdd.setScaleY(0.82f);
+            btnFabAdd.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(90L)
+                    .setDuration(MotionSpec.DUR_MEDIUM)
+                    .setInterpolator(MotionSpec.SPRING_SOFT)
+                    .setListener(null)
+                    .start();
+        }
+    }
+
+    private void animateToLockScreen() {
+        if (MotionSpec.isReducedMotion(this)) {
+            contentsContainer.setVisibility(View.GONE);
+            lockContainer.setVisibility(View.VISIBLE);
+            lockContainer.setAlpha(1f);
+            lockContainer.setScaleX(1f);
+            lockContainer.setScaleY(1f);
+            return;
+        }
+        contentsContainer.animate().cancel();
+        contentsContainer.animate()
+                .alpha(0f)
+                .setDuration(160L)
+                .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                .setListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        contentsContainer.setVisibility(View.GONE);
+                        contentsContainer.setAlpha(1f);
+                        contentsContainer.animate().setListener(null);
+                    }
+                })
+                .start();
+
+        lockContainer.animate().cancel();
+        lockContainer.setVisibility(View.VISIBLE);
+        lockContainer.setAlpha(0f);
+        lockContainer.setScaleX(0.96f);
+        lockContainer.setScaleY(0.96f);
+        lockContainer.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(220L)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .setListener(null)
+                .start();
     }
 
     @Override
@@ -1038,11 +1280,15 @@ public class VaultActivity extends BaseFileyActivity {
     protected void onStop() {
         super.onStop();
         if (unlocked && !launchingPreview) {
-            lockNow();
+            lockNow(false);
         }
     }
 
     private void lockNow() {
+        lockNow(true);
+    }
+
+    private void lockNow(boolean animate) {
         if (imageOverlay != null) imageOverlay.closeImmediate();
         unlocked = false;
         changingLock = false;
@@ -1050,18 +1296,39 @@ public class VaultActivity extends BaseFileyActivity {
         selectedIds.clear();
         firstSetupSecret = null;
         openingPreview = false;
+        fabHiddenByScroll = false;
+        lastFirstVisibleItem = 0;
         thumbMemCache.evictAll();
         thumbInFlight.clear();
+        justDecodedThumbs.clear();
         cleanupIo.execute(() -> VaultStore.get(this).wipeTempPreviews());
         pinBuffer.setLength(0);
+        lastRenderedPinLen = 0;
         if (patternView != null) patternView.clearPattern();
         syncInitialAuthPanel();
+        prevAuthPanelMode = authPanelMode;
         renderDots();
         selectionBar.setVisibility(View.GONE);
         appBar.setVisibility(View.VISIBLE);
-        btnFabAdd.setVisibility(View.VISIBLE);
-        contentsContainer.setVisibility(View.GONE);
-        lockContainer.setVisibility(View.VISIBLE);
+        if (btnFabAdd != null) {
+            btnFabAdd.setTranslationY(0f);
+            btnFabAdd.setAlpha(1f);
+            btnFabAdd.setScaleX(1f);
+            btnFabAdd.setScaleY(1f);
+            btnFabAdd.setVisibility(View.VISIBLE);
+        }
+        if (animate) {
+            animateToLockScreen();
+        } else {
+            contentsContainer.animate().cancel();
+            lockContainer.animate().cancel();
+            contentsContainer.setVisibility(View.GONE);
+            contentsContainer.setAlpha(1f);
+            lockContainer.setVisibility(View.VISIBLE);
+            lockContainer.setAlpha(1f);
+            lockContainer.setScaleX(1f);
+            lockContainer.setScaleY(1f);
+        }
         refreshLockHeader();
     }
 
@@ -1543,7 +1810,13 @@ public class VaultActivity extends BaseFileyActivity {
                 iv.setPadding(0, 0, 0, 0);
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 iv.setImageBitmap(cachedThumb);
+                if (justDecodedThumbs.remove(it.id)) {
+                    MotionSpec.fadeInThumbnail(iv);
+                } else {
+                    MotionSpec.resetThumbnailAlpha(iv);
+                }
             } else {
+                MotionSpec.resetThumbnailAlpha(iv);
                 String lowerName = it.name != null ? it.name.toLowerCase(Locale.US) : "";
                 boolean isImg = mime.startsWith("image/")
                         || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")
@@ -1577,6 +1850,7 @@ public class VaultActivity extends BaseFileyActivity {
                                 Bitmap dec = VaultStore.get(VaultActivity.this).loadEncryptedThumbnail(it);
                                 if (dec != null) {
                                     thumbMemCache.put(itemId, dec);
+                                    justDecodedThumbs.add(itemId);
                                     main.post(() -> {
                                         if (unlocked && adapter != null) {
                                             adapter.notifyDataSetChanged();

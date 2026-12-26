@@ -7,10 +7,10 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 
 import com.filey.manager.R;
 import com.filey.manager.util.AccentPalette;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 public class KoshSwitch extends View {
@@ -21,6 +21,7 @@ public class KoshSwitch extends View {
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF trackRect = new RectF();
+    private final RectF thumbRect = new RectF();
     private boolean checked = false;
     private float progress = 0f;
     private ValueAnimator animator;
@@ -52,7 +53,14 @@ public class KoshSwitch extends View {
     public void setChecked(boolean value, boolean notify) {
         if (checked == value) return;
         checked = value;
-        animateTo(value ? 1f : 0f);
+        boolean canAnimate = isAttachedToWindow() && isLaidOut() && !MotionSpec.isReducedMotion(getContext());
+        if (canAnimate) {
+            animateTo(value ? 1f : 0f);
+        } else {
+            if (animator != null) animator.cancel();
+            progress = value ? 1f : 0f;
+            invalidate();
+        }
         if (notify && listener != null) {
             listener.onCheckedChanged(this, checked);
         }
@@ -65,13 +73,19 @@ public class KoshSwitch extends View {
     private void animateTo(float target) {
         if (animator != null) animator.cancel();
         animator = ValueAnimator.ofFloat(progress, target);
-        animator.setDuration(160);
-        animator.setInterpolator(new DecelerateInterpolator());
+        animator.setDuration(220L);
+        animator.setInterpolator(MotionSpec.SPRING_SNAPPY);
         animator.addUpdateListener(a -> {
             progress = (float) a.getAnimatedValue();
             invalidate();
         });
         animator.start();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (animator != null) animator.cancel();
     }
 
     @Override
@@ -87,10 +101,11 @@ public class KoshSwitch extends View {
         float w = getWidth();
         float h = getHeight();
         float r = h / 2f;
+        float clamped = Math.max(0f, Math.min(1f, progress));
 
         int offTrack = getContext().getColor(R.color.bg_card_pressed);
         int onTrack = AccentPalette.getAccentColor(getContext());
-        trackPaint.setColor(blend(offTrack, onTrack, progress));
+        trackPaint.setColor(blend(offTrack, onTrack, clamped));
         trackRect.set(0f, 0f, w, h);
         canvas.drawRoundRect(trackRect, r, r, trackPaint);
 
@@ -101,10 +116,17 @@ public class KoshSwitch extends View {
         float cx = startX + (endX - startX) * progress;
         float cy = h / 2f;
 
+        // Subtle liquid pill elongation mid-travel
+        float midPulse = (float) Math.sin(Math.PI * clamped);
+        float halfW = thumbR * (1f + 0.22f * midPulse);
+        float halfH = thumbR * (1f - 0.04f * midPulse);
+        cx = Math.max(pad + halfW, Math.min(w - pad - halfW, cx));
+
         int offThumb = getContext().getColor(R.color.text_tertiary);
         int onThumb = AccentPalette.getOnAccentColor(getContext());
-        thumbPaint.setColor(blend(offThumb, onThumb, progress));
-        canvas.drawCircle(cx, cy, thumbR, thumbPaint);
+        thumbPaint.setColor(blend(offThumb, onThumb, clamped));
+        thumbRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+        canvas.drawRoundRect(thumbRect, halfH, halfH, thumbPaint);
     }
 
     private int blend(int c1, int c2, float t) {

@@ -17,6 +17,7 @@ import com.filey.manager.data.AppPrefs;
 import com.filey.manager.ui.view.KoshSwitch;
 import com.filey.manager.ui.view.ThemeMiniatureView;
 import com.filey.manager.util.AccentPalette;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 /**
@@ -55,9 +56,15 @@ public class AppearancePaneController {
         accentRow = rootView.findViewById(R.id.accent_row_container);
         seekScale = rootView.findViewById(R.id.seek_text_scale);
 
-        rootView.findViewById(R.id.card_theme_light).setOnClickListener(v -> selectTheme(AppPrefs.THEME_LIGHT));
-        rootView.findViewById(R.id.card_theme_dark).setOnClickListener(v -> selectTheme(AppPrefs.THEME_DARK));
-        rootView.findViewById(R.id.card_theme_system).setOnClickListener(v -> selectTheme(AppPrefs.THEME_SYSTEM));
+        View cardLight = rootView.findViewById(R.id.card_theme_light);
+        View cardDark = rootView.findViewById(R.id.card_theme_dark);
+        View cardSystem = rootView.findViewById(R.id.card_theme_system);
+        ThemeHelper.applyPressScale(cardLight);
+        ThemeHelper.applyPressScale(cardDark);
+        ThemeHelper.applyPressScale(cardSystem);
+        cardLight.setOnClickListener(v -> selectTheme(AppPrefs.THEME_LIGHT));
+        cardDark.setOnClickListener(v -> selectTheme(AppPrefs.THEME_DARK));
+        cardSystem.setOnClickListener(v -> selectTheme(AppPrefs.THEME_SYSTEM));
 
         seekScale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {}
@@ -160,6 +167,15 @@ public class AppearancePaneController {
             dot.setBackground(fill);
             wrap.addView(dot, new FrameLayout.LayoutParams(inner, inner, Gravity.CENTER));
 
+            ThemeHelper.applyPressScale(wrap);
+            if (i == selectedIdx && !MotionSpec.isReducedMotion(activity)) {
+                wrap.setScaleX(0.84f);
+                wrap.setScaleY(0.84f);
+                wrap.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(220L)
+                        .setInterpolator(MotionSpec.SPRING_SOFT)
+                        .start();
+            }
             wrap.setOnClickListener(v -> {
                 if (AppPrefs.getAccentIndex(activity) != idx) {
                     AppPrefs.setAccentIndex(activity, idx);

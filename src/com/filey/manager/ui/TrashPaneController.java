@@ -32,6 +32,7 @@ import com.filey.manager.ui.view.KoshProgressSheet;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FileRouter;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -305,12 +306,18 @@ public class TrashPaneController {
 
         if (selectionMode && selCount > 0) {
             btnEmptyAll.setVisibility(View.GONE);
-            barMultiActions.setVisibility(View.VISIBLE);
+            if (barMultiActions.getVisibility() != View.VISIBLE) {
+                MotionSpec.slideInFromBottom(barMultiActions, 18f, MotionSpec.DUR_SHORT);
+            }
             btnRestoreSel.setText("Restore (" + selCount + ")");
             btnDeleteSel.setText("Delete (" + selCount + ")");
         } else {
-            barMultiActions.setVisibility(View.GONE);
-            btnEmptyAll.setVisibility(View.VISIBLE);
+            if (barMultiActions.getVisibility() == View.VISIBLE) {
+                MotionSpec.slideOutToBottom(barMultiActions, 14f, 150L);
+            }
+            if (btnEmptyAll.getVisibility() != View.VISIBLE) {
+                MotionSpec.fadeIn(btnEmptyAll, MotionSpec.DUR_SHORT);
+            }
             if (totalCount == 0) {
                 btnEmptyAll.setText("Empty trash");
                 btnEmptyAll.setAlpha(0.4f);

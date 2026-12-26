@@ -31,6 +31,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import com.filey.manager.model.FileItem;
+import com.filey.manager.util.MotionSpec;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -140,8 +141,10 @@ public final class ThumbnailLoader {
                     tv.clearColorFilter();
                     tv.setImageBitmap(item.bmp);
                     if (tv.getVisibility() != View.VISIBLE) tv.setVisibility(View.VISIBLE);
+                    MotionSpec.fadeInThumbnail(tv);
                 } else {
                     showBitmap(tv, item.iconRef != null ? item.iconRef.get() : null, item.bmp);
+                    MotionSpec.fadeInThumbnail(tv);
                 }
                 bound++;
             }
@@ -259,6 +262,7 @@ public final class ThumbnailLoader {
                 if (tv == null || !req.path.equals(tv.getTag())) continue;
                 Bitmap memHit = memCache != null ? memCache.get(req.path) : null;
                 if (memHit != null && !memHit.isRecycled()) {
+                    MotionSpec.resetThumbnailAlpha(tv);
                     if (req.fileMode) {
                         tv.clearColorFilter();
                         tv.setImageBitmap(memHit);
@@ -503,6 +507,7 @@ public final class ThumbnailLoader {
         target.setTag(path);
         Bitmap memHit = memCache.get(path);
         if (memHit != null && !memHit.isRecycled()) {
+            MotionSpec.resetThumbnailAlpha(target);
             target.clearColorFilter();
             target.setImageBitmap(memHit);
             if (target.getVisibility() != View.VISIBLE) target.setVisibility(View.VISIBLE);

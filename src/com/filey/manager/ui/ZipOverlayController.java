@@ -27,6 +27,7 @@ import com.filey.manager.model.ZipEntryItem;
 import com.filey.manager.service.FileTaskService;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import com.filey.manager.ui.view.KoshDialog;
@@ -111,7 +112,7 @@ public class ZipOverlayController implements FileTaskService.TaskListener {
         btnExtract.setOnClickListener(v -> {
             if (zipPath == null) return;
             List<String> sel = adapter.getSelected();
-            progressBanner.setVisibility(View.VISIBLE);
+            MotionSpec.slideInFromTop(progressBanner, 14f, MotionSpec.DUR_SHORT);
             pbExtract.setProgress(0);
             tvProgLabel.setText("Extracting...");
             FileTaskService.startExtract(activity, zipPath, sel);
@@ -175,14 +176,14 @@ public class ZipOverlayController implements FileTaskService.TaskListener {
 
     @Override
     public void onTaskProgress(String label, int percent) {
-        progressBanner.setVisibility(View.VISIBLE);
+        if (progressBanner.getVisibility() != View.VISIBLE) MotionSpec.slideInFromTop(progressBanner, 14f, MotionSpec.DUR_SHORT);
         tvProgLabel.setText(label);
         pbExtract.setProgress(percent);
     }
 
     @Override
     public void onTaskFinished(boolean success, String message) {
-        progressBanner.setVisibility(View.GONE);
+        MotionSpec.slideOutToTop(progressBanner, 12f, 160L);
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
     }
 

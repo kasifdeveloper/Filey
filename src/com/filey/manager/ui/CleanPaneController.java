@@ -1,5 +1,6 @@
 package com.filey.manager.ui;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -32,6 +33,7 @@ import com.filey.manager.ui.view.JunkRocketCleanDialog;
 import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.util.List;
@@ -267,8 +269,22 @@ public final class CleanPaneController {
                             int targetW = Math.max(ThemeHelper.dp(activity, 8), Math.round(tw * ratio));
                             ViewGroup.LayoutParams lp = barFill.getLayoutParams();
                             if (lp.width != targetW) {
-                                lp.width = targetW;
-                                barFill.setLayoutParams(lp);
+                                if (MotionSpec.isReducedMotion(activity)) {
+                                    lp.width = targetW;
+                                    barFill.setLayoutParams(lp);
+                                } else {
+                                    int startW = Math.max(0, lp.width);
+                                    ValueAnimator va = ValueAnimator.ofInt(startW, targetW);
+                                    va.setDuration(480L);
+                                    va.setInterpolator(MotionSpec.EMPHASIZED_DECEL);
+                                    va.addUpdateListener(anim -> {
+                                        if (destroyed) return;
+                                        ViewGroup.LayoutParams cur = barFill.getLayoutParams();
+                                        cur.width = (int) anim.getAnimatedValue();
+                                        barFill.setLayoutParams(cur);
+                                    });
+                                    va.start();
+                                }
                             }
                         }
                     });
@@ -404,6 +420,9 @@ public final class CleanPaneController {
         if (!rep.unusedApps.isEmpty()) {
             addUnusedAppsCard(rep.unusedApps, rep.unusedAppsBytes);
             cardsAdded++;
+        }
+        if (cardsAdded > 0) {
+            MotionSpec.staggerReveal(cardsContainer, 5, 36L);
         }
 
         addAllCleanFooter(cardsAdded == 0);

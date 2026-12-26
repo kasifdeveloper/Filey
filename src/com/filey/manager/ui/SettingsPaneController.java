@@ -98,7 +98,7 @@ public class SettingsPaneController {
         });
         rowAbout.setOnClickListener(v ->
                 KoshDialog.info(activity, R.drawable.ic_kosh_info, "Filey",
-                        "Version 4.17.1",
+                        "Version 4.18.2",
                         "Close"));
     }
 

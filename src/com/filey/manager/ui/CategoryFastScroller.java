@@ -17,6 +17,8 @@ import android.widget.ListView;
 import com.filey.manager.R;
 import com.filey.manager.engine.ThumbnailLoader;
 import com.filey.manager.util.AccentPalette;
+import android.animation.ValueAnimator;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 /**
@@ -62,14 +64,39 @@ public class CategoryFastScroller extends View {
     private float scrollFraction = 0f;
     private boolean dragging = false;
     private boolean activeVisible = false;
+    private float bubbleScale = 0.92f;
+    private ValueAnimator bubbleAnim;
     private String currentLabel = "";
 
     private final Runnable hideRunnable = () -> {
         if (!dragging) {
             activeVisible = false;
-            animate().alpha(0f).setDuration(200).start();
+            animate().cancel();
+            animate()
+                    .alpha(0f)
+                    .translationX(thumbW * 0.45f)
+                    .setDuration(210L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                    .start();
         }
     };
+
+    private void animateBubbleScale(float target) {
+        if (bubbleAnim != null) bubbleAnim.cancel();
+        if (MotionSpec.isReducedMotion(getContext())) {
+            bubbleScale = target;
+            invalidate();
+            return;
+        }
+        bubbleAnim = ValueAnimator.ofFloat(bubbleScale, target);
+        bubbleAnim.setDuration(target > 0.96f ? 200L : 150L);
+        bubbleAnim.setInterpolator(target > 0.96f ? MotionSpec.SPRING_SOFT : MotionSpec.EMPHASIZED_ACCEL);
+        bubbleAnim.addUpdateListener(a -> {
+            bubbleScale = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        bubbleAnim.start();
+    }
 
     public CategoryFastScroller(Context context) {
         super(context);
@@ -218,7 +245,13 @@ public class CategoryFastScroller extends View {
             activeVisible = true;
             refreshThemeColors();
             animate().cancel();
-            animate().alpha(1f).setDuration(130).start();
+            if (getAlpha() < 0.05f) setTranslationX(thumbW * 0.45f);
+            animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(170L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .start();
         }
         scheduleHide();
     }
@@ -275,7 +308,10 @@ public class CategoryFastScroller extends View {
                     ThumbnailLoader.setScrollFling(true);
                     mainHandler.removeCallbacks(hideRunnable);
                     activeVisible = true;
+                    animate().cancel();
                     setAlpha(1f);
+                    setTranslationX(0f);
+                    animateBubbleScale(1.04f);
                     refreshThemeColors();
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     scrubToY(y);
@@ -293,6 +329,7 @@ public class CategoryFastScroller extends View {
                 if (!dragging) return false;
                 dragging = false;
                 ThumbnailLoader.setScrollFling(false);
+                animateBubbleScale(0.94f);
                 refreshThemeColors();
                 scheduleHide();
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -361,6 +398,8 @@ public class CategoryFastScroller extends View {
             float bBottom = cy + bubbleH / 2f;
             float br = bubbleH / 2f;
 
+            canvas.save();
+            canvas.scale(bubbleScale, bubbleScale, bRight, cy);
             bubbleRect.set(bLeft, bTop, bRight, bBottom);
             canvas.drawRoundRect(bubbleRect, br, br, bubbleFillPaint);
             canvas.drawRoundRect(bubbleRect, br, br, bubbleStrokePaint);
@@ -368,12 +407,14 @@ public class CategoryFastScroller extends View {
             Paint.FontMetrics fm = bubbleTextPaint.getFontMetrics();
             float textY = cy - (fm.ascent + fm.descent) / 2f;
             canvas.drawText(currentLabel, (bLeft + bRight) / 2f, textY, bubbleTextPaint);
+            canvas.restore();
         }
     }
 
     @Override
     protected void onDetachedFromWindow() {
         mainHandler.removeCallbacks(hideRunnable);
+        if (bubbleAnim != null) bubbleAnim.cancel();
         ThumbnailLoader.setScrollFling(false);
         super.onDetachedFromWindow();
     }
