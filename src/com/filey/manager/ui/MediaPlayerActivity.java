@@ -29,10 +29,12 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.SeekBar;
+import com.filey.manager.ui.view.WavySeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.filey.manager.R;
+import com.filey.manager.engine.FileOps;
 import android.media.MediaDataSource;
 import com.filey.manager.data.VaultStore;
 import com.filey.manager.engine.NativeMediaEngine;
@@ -43,6 +45,7 @@ import com.filey.manager.ui.view.AspectRatioSurfaceView;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
 import com.filey.manager.util.MediaPlayerSession;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -78,7 +81,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
     private SeekBar seekBar;
     private TextView tvPos;
     private TextView tvDur;
-    private TextView btnFit;
+    private View btnFit;
     private TextView btnSpeed;
     private TextView tvSeekToast;
     private TextView tvSubtitle;
@@ -123,7 +126,8 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
     private float dragStartX = 0f;
     private float dragStartY = 0f;
     private float startBrightness = 0.5f;
-    private int startVolume = 0;
+    private float startVolumeNorm = 0.5f;
+    private int lastAppliedVolume = -1;
     private int maxVolume = 15;
 
     private final Runnable autoHideChrome = () -> {
@@ -153,6 +157,8 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             }).start();
         }
     };
+
+    private final Runnable hideGestureHudRunnable = () -> MediaPlayerUiHelper.hideGestureHud(this, findViewById(android.R.id.content));
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -227,7 +233,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
         btnAudioPlay = findViewById(R.id.btn_audio_play);
 
         if (artBox != null) {
-            final int artRadius = ThemeHelper.dp(this, 24f);
+            final int artRadius = ThemeHelper.dp(this, 56f);
             artBox.setClipToOutline(true);
             artBox.setOutlineProvider(new ViewOutlineProvider() {
                 @Override public void getOutline(View v, Outline outline) {
@@ -238,7 +244,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
 
         int accent = AccentPalette.getAccentColor(this);
         seekBar.setProgressTintList(ColorStateList.valueOf(accent));
-        seekBar.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        seekBar.setThumbTintList(ColorStateList.valueOf(accent));
 
         View btnBack = findViewById(R.id.btn_media_back);
         View btnShare = findViewById(R.id.btn_media_share);
@@ -262,18 +268,27 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
         ThemeHelper.applyPressScale(btnAudioPlayWrap);
         ThemeHelper.applyPressScale(btnAudioRew);
         ThemeHelper.applyPressScale(btnAudioFwd);
-        if (btnAudioPrev != null) btnAudioPrev.setOnClickListener(v -> switchTrack(-1));
-        if (btnAudioNext != null) btnAudioNext.setOnClickListener(v -> switchTrack(1));
+        if (btnAudioPrev != null) btnAudioPrev.setOnClickListener(v -> {
+            switchTrack(-1);
+            scheduleAutoHide();
+        });
+        if (btnAudioNext != null) btnAudioNext.setOnClickListener(v -> {
+            switchTrack(1);
+            scheduleAutoHide();
+        });
         if (btnAudioPlayWrap != null) btnAudioPlayWrap.setOnClickListener(v -> {
             if (engine != null) engine.togglePlayPause();
+            scheduleAutoHide();
         });
         if (btnAudioRew != null) btnAudioRew.setOnClickListener(v -> {
             seekBy(-10_000);
             showHudPill("-10s");
+            scheduleAutoHide();
         });
         if (btnAudioFwd != null) btnAudioFwd.setOnClickListener(v -> {
             seekBy(10_000);
             showHudPill("+10s");
+            scheduleAutoHide();
         });
         ThemeHelper.applyPressScale(btnBack);
         ThemeHelper.applyPressScale(btnPip);
@@ -309,7 +324,6 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
         btnFit.setOnClickListener(v -> {
             boolean nextFill = !videoSurface.isFillMode();
             videoSurface.setFillMode(nextFill);
-            btnFit.setText(nextFill ? "Fill" : "Fit");
             showHudPill(nextFill ? "Fill Screen" : "Fit Screen");
             scheduleAutoHide();
         });
@@ -318,7 +332,8 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             speedIdx = (speedIdx + 1) % SPEEDS.length;
             float spd = SPEEDS[speedIdx];
             if (engine != null) engine.setSpeed(spd);
-            btnSpeed.setText(formatSpeed(spd));
+            int spdInk = !ThemeHelper.isNightActive(this) ? this.getColor(R.color.text_primary) : getColor(R.color.fy_theater_ink);
+            ThemeHelper.setCenteredIconText(btnSpeed, R.drawable.ic_mp_speed, spdInk, formatSpeed(spd), 12, 2);
             scheduleAutoHide();
         });
 
@@ -338,7 +353,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             if (engine == null) return;
             boolean nextMuted = !engine.isMuted();
             engine.setMuted(nextMuted);
-            ivMute.setImageResource(nextMuted ? R.drawable.ic_kosh_volume_off : R.drawable.ic_kosh_volume_on);
+            ivMute.setImageResource(nextMuted ? R.drawable.ic_mp_volume_off : R.drawable.ic_mp_volume_on);
             showHudPill(nextMuted ? "Muted" : "Sound On");
             scheduleAutoHide();
         });
@@ -413,37 +428,63 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 dragMode = DRAG_NONE;
-                dragStartX = ev.getX();
-                dragStartY = ev.getY();
+                dragStartX = ev.getRawX();
+                dragStartY = ev.getRawY();
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
-                startBrightness = (lp.screenBrightness >= 0f) ? lp.screenBrightness : 0.5f;
+                if (lp.screenBrightness >= 0f) {
+                    startBrightness = lp.screenBrightness;
+                } else {
+                    try {
+                        int sysB = android.provider.Settings.System.getInt(
+                                this.getContentResolver(),
+                                android.provider.Settings.System.SCREEN_BRIGHTNESS, 128);
+                        startBrightness = Math.max(0.02f, Math.min(1f, sysB / 255f));
+                    } catch (Throwable ignored) {
+                        startBrightness = 0.5f;
+                    }
+                }
                 if (audioManager != null) {
                     maxVolume = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-                    startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+                    int curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+                    startVolumeNorm = Math.max(0f, Math.min(1f, curVol / (float) maxVolume));
+                    lastAppliedVolume = curVol;
                 }
             } else if (action == MotionEvent.ACTION_MOVE) {
-                float dx = ev.getX() - dragStartX;
-                float dy = dragStartY - ev.getY();
-                if (dragMode == DRAG_NONE && Math.abs(dy) > touchSlop * 1.5f && Math.abs(dy) > Math.abs(dx) * 1.3f) {
-                    int w = Math.max(1, videoStage.getWidth());
+                float dx = ev.getRawX() - dragStartX;
+                float dy = dragStartY - ev.getRawY(); // up = positive (rawY immune to system bar shifts)
+                if (dragMode == DRAG_NONE && Math.abs(dy) > touchSlop * 1.4f && Math.abs(dy) > Math.abs(dx) * 1.25f) {
+                    int w = Math.max(1, this.getResources().getDisplayMetrics().widthPixels);
                     dragMode = (dragStartX < w * 0.5f) ? DRAG_BRIGHTNESS : DRAG_VOLUME;
+                    // Re-anchor dragStartY so the gesture begins at 0% delta with zero jump
+                    dragStartY = ev.getRawY();
+                    dy = 0f;
+                    handler.removeCallbacks(autoHideChrome);
+                    handler.removeCallbacks(hideGestureHudRunnable);
                 }
                 if (dragMode == DRAG_BRIGHTNESS) {
-                    float h = Math.max(200f, videoStage.getHeight() * 0.65f);
-                    float nextB = Math.max(0.02f, Math.min(1.0f, startBrightness + (dy / h)));
+                    float h = Math.max(240f, videoStage.getHeight() * 0.62f);
+                    float nextB = Math.max(0.01f, Math.min(1.0f, startBrightness + (dy / h)));
                     WindowManager.LayoutParams lp = getWindow().getAttributes();
                     lp.screenBrightness = nextB;
                     getWindow().setAttributes(lp);
-                    showHudPill("Brightness " + Math.round(nextB * 100f) + "%");
+                    showPremiumGestureHud(true, Math.round(nextB * 100f));
                 } else if (dragMode == DRAG_VOLUME && audioManager != null) {
-                    float h = Math.max(200f, videoStage.getHeight() * 0.65f);
-                    int nextVol = Math.max(0, Math.min(maxVolume, startVolume + Math.round((dy / h) * maxVolume)));
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0);
-                    int pct = Math.round((nextVol * 100f) / maxVolume);
-                    showHudPill("Volume " + pct + "%");
+                    float h = Math.max(240f, videoStage.getHeight() * 0.62f);
+                    float nextNorm = Math.max(0f, Math.min(1f, startVolumeNorm + (dy / h)));
+                    int targetStep = Math.max(0, Math.min(maxVolume, Math.round(nextNorm * maxVolume)));
+                    if (targetStep != lastAppliedVolume) {
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetStep, 0);
+                        lastAppliedVolume = targetStep;
+                    }
+                    showPremiumGestureHud(false, Math.round(nextNorm * 100f));
                 }
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                dragMode = DRAG_NONE;
+                if (dragMode != DRAG_NONE) {
+                    dragMode = DRAG_NONE;
+                    handler.removeCallbacks(hideGestureHudRunnable);
+                    handler.postDelayed(hideGestureHudRunnable, 750L);
+                    scheduleAutoHide();
+                }
             }
             return true;
         });
@@ -489,10 +530,11 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             tvSubtitle.setVisibility(View.GONE);
         }
         setChromeVisible(true, false);
-        btnSpeed.setText("1.0x");
-        btnFit.setText("Fit");
+        int spdInk0 = !ThemeHelper.isNightActive(this) ? this.getColor(R.color.text_primary) : getColor(R.color.fy_theater_ink);
+        ThemeHelper.setCenteredIconText(btnSpeed, R.drawable.ic_mp_speed, spdInk0, "1x", 12, 2);
+        // Fit icon stays crisp
         videoSurface.setFillMode(false);
-        ivMute.setImageResource(R.drawable.ic_kosh_volume_on);
+        ivMute.setImageResource(R.drawable.ic_mp_volume_on);
 
         boolean hasPlaylist = playlist.size() > 1;
         btnPrev.setVisibility(hasPlaylist ? View.VISIBLE : View.GONE);
@@ -586,6 +628,10 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             btnTracks.setVisibility(View.VISIBLE);
         }
 
+        MediaPlayerUiHelper.applyMediaModeUi(this, findViewById(android.R.id.content), isAudioMode, currentPath, playlist, playlistIndex,
+                () -> switchTrack(1),
+                () -> { if (currentPath != null) FileOps.shareFiles(this, Collections.singletonList(currentPath)); },
+                pickIdx -> openMediaAtIndex(pickIdx));
         tvPos.setText("00:00");
         tvDur.setText("00:00");
         seekBar.setProgress(0);
@@ -711,24 +757,36 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
     }
 
     private void updatePlayPauseIcons(boolean playing) {
-        int res = playing ? R.drawable.ic_kosh_pause : R.drawable.ic_kosh_play;
+        int res = playing ? R.drawable.ic_fl_pause : R.drawable.ic_fl_play;
+        if (seekBar instanceof WavySeekBar) ((WavySeekBar) seekBar).setPlaying(playing);
         if (btnPlay != null) btnPlay.setImageResource(res);
         if (btnAudioPlay != null) btnAudioPlay.setImageResource(res);
     }
 
     private void applyAmbientBackdrop(int topColor) {
         if (audioBackdrop == null) return;
+        boolean darkAmb = ThemeHelper.isNightActive(this);
+        if (!darkAmb) {
+            audioBackdrop.setBackgroundColor(getColor(R.color.fy_canvas));
+            return;
+        }
+        int midCol = darkAmb ? getColor(R.color.fy_theater_surface) : this.getColor(R.color.fy_canvas);
+        int botCol = darkAmb ? getColor(R.color.fy_theater_bg) : this.getColor(R.color.fy_canvas);
+        int effTop = darkAmb ? topColor : (0xFF000000
+                | (Math.min(255, (Color.red(topColor) + 234 * 2) / 3) << 16)
+                | (Math.min(255, (Color.green(topColor) + 241 * 2) / 3) << 8)
+                | Math.min(255, (Color.blue(topColor) + 239 * 2) / 3));
         GradientDrawable gd = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{ topColor, 0xFF131514, 0xFF0D0E0D });
+                new int[]{ effTop, midCol, botCol });
         audioBackdrop.setBackground(gd);
     }
 
-    private static int sampleAmbientTopColor(Bitmap bmp) {
+    private int sampleAmbientTopColor(Bitmap bmp) {
         try {
             int w = bmp.getWidth();
             int h = bmp.getHeight();
-            if (w <= 0 || h <= 0) return 0xFF1F2220;
+            if (w <= 0 || h <= 0) return getColor(R.color.fy_media_placeholder);
             long rSum = 0, gSum = 0, bSum = 0;
             int count = 0;
             int stepX = Math.max(1, w / 8);
@@ -742,13 +800,13 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
                     count++;
                 }
             }
-            if (count == 0) return 0xFF1F2220;
+            if (count == 0) return getColor(R.color.fy_media_placeholder);
             int br = (int) ((rSum / count) * 0.34f + 20 * 0.66f);
             int bg = (int) ((gSum / count) * 0.34f + 22 * 0.66f);
             int bb = (int) ((bSum / count) * 0.34f + 21 * 0.66f);
             return Color.rgb(Math.min(110, br), Math.min(110, bg), Math.min(110, bb));
         } catch (Throwable ignored) {
-            return 0xFF1F2220;
+            return getColor(R.color.fy_media_placeholder);
         }
     }
 
@@ -762,10 +820,10 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             ivAudioArt.setLayoutParams(lp);
         }
         ivAudioArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        ivAudioArt.setImageResource(R.drawable.ic_kosh_music);
+        ivAudioArt.setImageResource(R.drawable.ic_fl_music);
         ivAudioArt.setImageTintList(ColorStateList.valueOf(accent));
         ThemeHelper.tintBadge(artBox, ivAudioArt, accent, this);
-        applyAmbientBackdrop(0xFF1D201E);
+        applyAmbientBackdrop(getColor(R.color.fy_media_placeholder));
     }
 
     private void applyAudioArtworkBitmap(Bitmap bmp) {
@@ -881,6 +939,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
     private void showHudPill(String text) {
         if (tvSeekToast == null) return;
         handler.removeCallbacks(hideSeekToast);
+        handler.removeCallbacks(hideGestureHudRunnable);
         handler.removeCallbacks(fallbackRevealShutter);
         tvSeekToast.animate().cancel();
         tvSeekToast.setText(text);
@@ -912,10 +971,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
                 if (l > 0) cached[0] = l; else l = cached[0];
                 if (r > 0) cached[2] = r; else r = cached[2];
             }
-            if (v.getPaddingLeft() != l || v.getPaddingTop() != t
-                    || v.getPaddingRight() != r || v.getPaddingBottom() != b) {
-                v.setPadding(l, t, r, b);
-            }
+            MediaPlayerUiHelper.applyChromeInsets(this, findViewById(android.R.id.content), isAudioMode, l, t, r, b);
             return insets;
         });
     }
@@ -926,6 +982,22 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
         ThemeHelper.setImmersiveFullscreen(this, shouldHide);
     }
 
+    private void showPremiumGestureHud(boolean isBrightness, int percent) {
+        handler.removeCallbacks(hideGestureHudRunnable);
+        MediaPlayerUiHelper.showGestureHud(this, findViewById(android.R.id.content), isBrightness, percent);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (!isAudioMode) {
+            View root = findViewById(android.R.id.content);
+            MediaPlayerUiHelper.applyOrientationLayout(this, root, false, currentPath);
+            MediaPlayerUiHelper.updateSubtitlePosition(this, root, chromeVisible, false);
+            if (chromeRoot != null) chromeRoot.requestApplyInsets();
+        }
+    }
+
     private void setChromeVisible(boolean visible, boolean animate) {
         this.chromeVisible = visible;
         if (chromeRoot == null) return;
@@ -934,29 +1006,38 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
         if (bottomBar != null) bottomBar.animate().cancel();
         if (centerControls != null) centerControls.animate().cancel();
 
-        float topOffset = -ThemeHelper.dp(this, 24f);
-        float botOffset = ThemeHelper.dp(this, 28f);
+        float topOffset = -ThemeHelper.dp(this, 20f);
+        float botOffset = ThemeHelper.dp(this, 26f);
+        boolean doAnim = animate && !MotionSpec.isReducedMotion(this);
 
         if (visible) {
             applyVideoImmersiveBars(false);
             chromeRoot.setVisibility(View.VISIBLE);
-            if (animate) {
+            if (doAnim) {
                 if (chromeRoot.getAlpha() < 0.05f) {
                     if (topBar != null) topBar.setTranslationY(topOffset);
-                    if (bottomBar != null) bottomBar.setTranslationY(botOffset);
+                    if (bottomBar != null) {
+                        bottomBar.setTranslationY(botOffset);
+                        bottomBar.setScaleX(0.97f);
+                        bottomBar.setScaleY(0.97f);
+                    }
                     if (centerControls != null) {
                         centerControls.setScaleX(0.92f);
                         centerControls.setScaleY(0.92f);
                     }
                 }
-                chromeRoot.animate().alpha(1f).setDuration(240L).setInterpolator(chromeEase).start();
-                if (topBar != null) topBar.animate().translationY(0f).setDuration(260L).setInterpolator(chromeEase).start();
-                if (bottomBar != null) bottomBar.animate().translationY(0f).setDuration(260L).setInterpolator(chromeEase).start();
-                if (centerControls != null) centerControls.animate().scaleX(1f).scaleY(1f).setDuration(240L).setInterpolator(chromeEase).start();
+                chromeRoot.animate().alpha(1f).setDuration(220L).setInterpolator(MotionSpec.EMPHASIZED_DECEL).withLayer().start();
+                if (topBar != null) topBar.animate().translationY(0f).setDuration(230L).setInterpolator(MotionSpec.EMPHASIZED_DECEL).withLayer().start();
+                if (bottomBar != null) bottomBar.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(240L).setInterpolator(MotionSpec.EMPHASIZED_DECEL).withLayer().start();
+                if (centerControls != null) centerControls.animate().scaleX(1f).scaleY(1f).setDuration(220L).setInterpolator(MotionSpec.EMPHASIZED_DECEL).withLayer().start();
             } else {
                 chromeRoot.setAlpha(1f);
                 if (topBar != null) topBar.setTranslationY(0f);
-                if (bottomBar != null) bottomBar.setTranslationY(0f);
+                if (bottomBar != null) {
+                    bottomBar.setTranslationY(0f);
+                    bottomBar.setScaleX(1f);
+                    bottomBar.setScaleY(1f);
+                }
                 if (centerControls != null) {
                     centerControls.setScaleX(1f);
                     centerControls.setScaleY(1f);
@@ -964,17 +1045,20 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
             }
         } else {
             applyVideoImmersiveBars(true);
-            if (animate) {
-                chromeRoot.animate().alpha(0f).setDuration(300L).setInterpolator(chromeEase).withEndAction(() -> {
+            if (doAnim) {
+                chromeRoot.animate().alpha(0f).setDuration(240L).setInterpolator(MotionSpec.EMPHASIZED_ACCEL).withLayer().withEndAction(() -> {
                     if (!chromeVisible && chromeRoot != null) chromeRoot.setVisibility(View.GONE);
                 }).start();
-                if (topBar != null) topBar.animate().translationY(topOffset).setDuration(300L).setInterpolator(chromeEase).start();
-                if (bottomBar != null) bottomBar.animate().translationY(botOffset).setDuration(300L).setInterpolator(chromeEase).start();
-                if (centerControls != null) centerControls.animate().scaleX(0.92f).scaleY(0.92f).setDuration(280L).setInterpolator(chromeEase).start();
+                if (topBar != null) topBar.animate().translationY(topOffset).setDuration(240L).setInterpolator(MotionSpec.EMPHASIZED_ACCEL).withLayer().start();
+                if (bottomBar != null) bottomBar.animate().translationY(botOffset).scaleX(0.97f).scaleY(0.97f).setDuration(240L).setInterpolator(MotionSpec.EMPHASIZED_ACCEL).withLayer().start();
+                if (centerControls != null) centerControls.animate().scaleX(0.92f).scaleY(0.92f).setDuration(220L).setInterpolator(MotionSpec.EMPHASIZED_ACCEL).withLayer().start();
             } else {
                 chromeRoot.setAlpha(0f);
                 chromeRoot.setVisibility(View.GONE);
             }
+        }
+        if (!isAudioMode) {
+            MediaPlayerUiHelper.updateSubtitlePosition(this, findViewById(android.R.id.content), visible, doAnim);
         }
     }
 
@@ -1061,6 +1145,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(autoHideChrome);
         handler.removeCallbacks(hideSeekToast);
+        handler.removeCallbacks(hideGestureHudRunnable);
         AudioPlaybackService.detachBridge(this);
         AudioPlaybackService.stop(this);
         if (engine != null) {
@@ -1071,7 +1156,7 @@ public class MediaPlayerActivity extends BaseFileyActivity implements AudioPlayb
     }
 
     private static String formatSpeed(float s) {
-        if (s == (int) s) return ((int) s) + ".0x";
+        if (s == (int) s) return ((int) s) + "x";
         return String.format(Locale.US, "%.2gx", s);
     }
 

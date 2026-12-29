@@ -4,7 +4,6 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.View;
@@ -25,8 +24,7 @@ public class SegmentedStorageBar extends View {
     }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path clipPath = new Path();
-    private final RectF rect = new RectF();
+    private final RectF pillRect = new RectF();
     private Segment[] segments = new Segment[0];
     private long totalBytes = 0L;
     private float gapPx;
@@ -39,7 +37,7 @@ public class SegmentedStorageBar extends View {
 
     public SegmentedStorageBar(Context ctx, AttributeSet attrs) {
         super(ctx, attrs);
-        gapPx = ThemeHelper.dp(ctx, 2f);
+        gapPx = ThemeHelper.dp(ctx, 4f);
     }
 
     public void setSegments(long totalCapacityBytes, Segment... segs) {
@@ -90,32 +88,33 @@ public class SegmentedStorageBar extends View {
         if (w <= 0 || h <= 0) return;
 
         float radius = h / 2f;
-        rect.set(0f, 0f, w, h);
-        clipPath.reset();
-        clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW);
-
-        int save = canvas.save();
-        canvas.clipPath(clipPath);
-
-        // Background track
-        paint.setColor(getContext().getColor(R.color.bar_track));
-        canvas.drawRect(rect, paint);
+        float x = 0f;
+        boolean drewAnySegment = false;
 
         if (totalBytes > 0 && segments.length > 0 && revealFraction > 0.001f) {
             float maxW = w * revealFraction;
-            float x = 0f;
-            int minSeg = ThemeHelper.dp(getContext(), 3f);
+            float minSeg = ThemeHelper.dp(getContext(), 6f);
             for (Segment seg : segments) {
                 if (seg == null || seg.bytes <= 0) continue;
                 float segW = (seg.bytes / (float) totalBytes) * w;
                 if (segW < minSeg) segW = minSeg;
                 if (x >= maxW) break;
                 float drawEnd = Math.min(maxW, x + segW);
+                if (drawEnd - x < 1f) break;
                 paint.setColor(seg.color);
-                canvas.drawRect(x, 0f, drawEnd, h, paint);
+                pillRect.set(x, 0f, drawEnd, h);
+                canvas.drawRoundRect(pillRect, radius, radius, paint);
+                drewAnySegment = true;
                 x = drawEnd + gapPx;
             }
         }
-        canvas.restoreToCount(save);
+
+        // Remaining free track as a separate rounded pill with a crisp 4dp gap
+        float trackStart = drewAnySegment ? x : 0f;
+        if (trackStart < w - 1f) {
+            paint.setColor(getContext().getColor(R.color.bar_track));
+            pillRect.set(trackStart, 0f, w, h);
+            canvas.drawRoundRect(pillRect, radius, radius, paint);
+        }
     }
 }

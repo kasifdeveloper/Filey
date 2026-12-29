@@ -1,6 +1,7 @@
 package com.filey.manager.engine;
 
 import android.content.Context;
+import com.filey.manager.R;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -138,6 +139,8 @@ public final class ThumbnailLoader {
                 ImageView tv = item.thumbRef.get();
                 if (tv == null || !item.path.equals(tv.getTag())) continue;
                 if (item.fileMode) {
+                    tv.setPadding(0, 0, 0, 0);
+                    tv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     tv.clearColorFilter();
                     tv.setImageBitmap(item.bmp);
                     if (tv.getVisibility() != View.VISIBLE) tv.setVisibility(View.VISIBLE);
@@ -495,25 +498,39 @@ public final class ThumbnailLoader {
         cancelPrevious(target);
         if (path == null || path.isEmpty()) {
             target.setTag(null);
-            if (fallbackIconRes != 0) target.setImageResource(fallbackIconRes);
+            if (fallbackIconRes != 0) {
+                target.setImageResource(fallbackIconRes);
+                if (fallbackIconRes == R.drawable.ic_fl_music) target.setColorFilter(target.getContext().getColor(R.color.cat_audio));
+            }
             return;
         }
         final int kind = detectKind(path, mime);
         if (kind == KIND_NONE) {
             target.setTag(null);
-            if (fallbackIconRes != 0) target.setImageResource(fallbackIconRes);
+            if (fallbackIconRes != 0) {
+                target.setImageResource(fallbackIconRes);
+                if (fallbackIconRes == R.drawable.ic_fl_music) target.setColorFilter(target.getContext().getColor(R.color.cat_audio));
+            }
             return;
         }
         target.setTag(path);
         Bitmap memHit = memCache.get(path);
         if (memHit != null && !memHit.isRecycled()) {
             MotionSpec.resetThumbnailAlpha(target);
+            target.setPadding(0, 0, 0, 0);
+            target.setScaleType(ImageView.ScaleType.CENTER_CROP);
             target.clearColorFilter();
             target.setImageBitmap(memHit);
             if (target.getVisibility() != View.VISIBLE) target.setVisibility(View.VISIBLE);
             return;
         }
-        if (fallbackIconRes != 0) target.setImageResource(fallbackIconRes);
+        if (fallbackIconRes != 0) {
+            int pad = (int) (10f * target.getResources().getDisplayMetrics().density);
+            target.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            target.setPadding(pad, pad, pad, pad);
+            target.setImageResource(fallbackIconRes);
+            if (fallbackIconRes == R.drawable.ic_fl_music) target.setColorFilter(target.getContext().getColor(R.color.cat_audio));
+        }
         if (scrollFlinging) {
             synchronized (PENDING_THUMBS) {
                 PENDING_THUMBS.put(target, new PendingThumbRequest(path, kind, target, null, fallbackIconRes, true));
@@ -782,8 +799,12 @@ public final class ThumbnailLoader {
     private static int detectKind(String path, String mime) {
         String m = mime != null ? mime.toLowerCase(Locale.US) : "";
         String p = path != null ? path.toLowerCase(Locale.US) : "";
-        if (m.startsWith("image/")) return KIND_IMAGE;
-        if (m.startsWith("video/")) return KIND_VIDEO;
+        if (m.startsWith("image/") || p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".png")
+                || p.endsWith(".webp") || p.endsWith(".gif") || p.endsWith(".heic") || p.endsWith(".bmp")
+                || p.endsWith(".avif")) return KIND_IMAGE;
+        if (m.startsWith("video/") || p.endsWith(".mp4") || p.endsWith(".mkv") || p.endsWith(".webm")
+                || p.endsWith(".3gp") || p.endsWith(".mov") || p.endsWith(".avi") || p.endsWith(".m4v")
+                || p.endsWith(".ts") || p.endsWith(".flv")) return KIND_VIDEO;
         if ("application/pdf".equals(m) || p.endsWith(".pdf")) return KIND_PDF;
         if ("application/vnd.android.package-archive".equals(m) || p.endsWith(".apk")) return KIND_APK;
         if (m.startsWith("audio/") || p.endsWith(".mp3") || p.endsWith(".m4a") || p.endsWith(".flac")
@@ -923,14 +944,28 @@ public final class ThumbnailLoader {
         try {
             mmr.setDataSource(file.getAbsolutePath());
             Bitmap frame = null;
+            long durMs = 0L;
+            try {
+                String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (d != null) durMs = Long.parseLong(d);
+            } catch (Throwable ignored) {}
+            long midUs = durMs > 2500L ? (durMs * 1000L) / 3L : 1_000_000L;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 frame = mmr.getScaledFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 720);
+                if (isMostlyBlack(frame)) {
+                    Bitmap alt = mmr.getScaledFrameAtTime(midUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 720);
+                    if (alt != null && !isMostlyBlack(alt)) frame = alt;
+                }
                 if (frame == null) {
                     frame = mmr.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 720);
                 }
             }
             if (frame == null) {
                 frame = mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (isMostlyBlack(frame)) {
+                    Bitmap alt = mmr.getFrameAtTime(midUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    if (alt != null && !isMostlyBlack(alt)) frame = alt;
+                }
                 if (frame == null) {
                     frame = mmr.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                 }
@@ -955,6 +990,24 @@ public final class ThumbnailLoader {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+
+    private static boolean isMostlyBlack(Bitmap b) {
+        if (b == null || b.getWidth() < 4 || b.getHeight() < 4) return true;
+        int w = b.getWidth(), h = b.getHeight();
+        int[] xs = {w / 4, w / 2, (w * 3) / 4};
+        int[] ys = {h / 4, h / 2, (h * 3) / 4};
+        int maxLuma = 0;
+        for (int x : xs) {
+            for (int y : ys) {
+                int p = b.getPixel(x, y);
+                int r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, bl = p & 0xFF;
+                int luma = (r + g + bl) / 3;
+                if (luma > maxLuma) maxLuma = luma;
+            }
+        }
+        return maxLuma < 18;
     }
 
     private static Bitmap toRgb565IfOpaque(Bitmap src) {

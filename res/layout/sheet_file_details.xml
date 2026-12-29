@@ -1,402 +1,301 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:layout_height="match_parent"
+    android:background="@color/fy_canvas"
+    android:orientation="vertical"
+    android:paddingStart="16dp"
+    android:paddingTop="14dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="20dp">
 
-    <!-- Header Row: 48dp tinted squircle badge + Name/Sub + Opens-in pill -->
+    <!-- Screen 28 Exact 2-Tier Expressive Top Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
-        <FrameLayout
-            android:id="@+id/badge_det_icon"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_flagship_icon_badge">
+        <ImageView
+            android:id="@+id/btn_det_back"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="-8dp"
+            android:background="@drawable/bg_circle_ripple"
+            android:padding="10dp"
+            android:src="@drawable/ic_fl_back"
+            android:tint="@color/text_primary" />
 
-            <ImageView
-                android:id="@+id/iv_det_icon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_image"
-                android:tint="@color/kosh_slate" />
-        </FrameLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/exo2_bold"
+            android:text="File info"
+            android:textColor="@color/text_primary"
+            android:textSize="30sp" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="14dp"
+        android:layout_weight="1"
+        android:overScrollMode="never"
+        android:scrollbars="none">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="13dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tv_det_name"
+            <!-- Hero Preview Card (Screen 28 exact: #151E1D, 40dp radius, 112x112dp 38dp badge + 19sp Bold filename) -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="middle"
-                android:fontFamily="sans-serif-medium"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="15.5sp" />
+                android:background="@drawable/bg_fy_card_30"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="26dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="26dp">
 
-            <TextView
-                android:id="@+id/tv_det_sub"
+                <FrameLayout
+                    android:id="@+id/badge_det_icon"
+                    android:layout_width="112dp"
+                    android:layout_height="112dp"
+                    android:background="@drawable/bg_fy_hero_32">
+
+                    <ImageView
+                        android:id="@+id/iv_det_icon"
+                        android:layout_width="50dp"
+                        android:layout_height="50dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_fl_doc"
+                        android:tint="@color/fy_on_accent" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tv_det_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:ellipsize="middle"
+                    android:fontFamily="@font/exo2_bold"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18.5sp" />
+
+                <TextView
+                    android:id="@+id/tv_det_sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="@font/exo2_regular"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- 4-Row Metadata Table Card (Screen 28 exact: #151E1D, 28dp radius, 96dp label + 14sp Bold value) -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
-                android:singleLine="true"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_fy_card_28"
+                android:orientation="vertical"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp">
+
+                <!-- Row 1: Type / Dimensions -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+
+                    <TextView
+                        android:id="@+id/tv_det_fact2_lbl"
+                        android:layout_width="96dp"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/exo2_regular"
+                        android:text="Type"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tv_det_fact2_val"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/exo2"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Row 2: Size -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+
+                    <TextView
+                        android:layout_width="96dp"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/exo2_regular"
+                        android:text="Size"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tv_det_size"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/exo2"
+                        android:fontFeatureSettings="tnum"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Row 3: Location -->
+                <LinearLayout
+                    android:id="@+id/row_det_location"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="96dp"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/exo2_regular"
+                        android:text="Location"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tv_det_location"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/exo2"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Row 4: Modified -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+
+                    <TextView
+                        android:layout_width="96dp"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/exo2_regular"
+                        android:text="Modified"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tv_det_modified"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/exo2"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Hidden legacy metadata bindings so DetailsSheetHelper never NPEs -->
+                <TextView
+                    android:id="@+id/tv_det_created"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_det_perms"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Secondary Quick Actions (compact hidden-compatible row) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView android:id="@+id/btn_det_rename" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/btn_det_move" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/btn_det_copy" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/btn_det_delete" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            </LinearLayout>
         </LinearLayout>
+    </ScrollView>
+
+    <!-- Bottom Twin 58dp 26dp-radius Pills (Screen 28 exact: Share + Open) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btn_det_share_pill"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_fy_hero_32"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/exo2_bold"
+            android:gravity="center"
+            android:text="Share"
+            android:textColor="@color/fy_hero_text"
+            android:textSize="14.5sp" />
 
         <TextView
             android:id="@+id/btn_det_open_pill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_flagship_btn_tonal"
-            android:fontFamily="sans-serif-medium"
-            android:paddingStart="12dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="6dp"
-            android:textColor="@color/text_primary"
-            android:textSize="11.5sp" />
-    </LinearLayout>
-
-    <!-- Six Exact Facts inside a Flagship Specular Card -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/bg_flagship_card"
-        android:orientation="vertical"
-        android:paddingStart="14dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="4dp">
-
-        <!-- Fact 1: Size -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="11dp"
-            android:paddingBottom="11dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Size"
-                android:textColor="@color/text_tertiary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tv_det_size"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
-                android:gravity="end"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/divider" />
-
-        <!-- Fact 2: Dimensions / Items / Type -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="11dp"
-            android:paddingBottom="11dp">
-
-            <TextView
-                android:id="@+id/tv_det_fact2_lbl"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Dimensions"
-                android:textColor="@color/text_tertiary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tv_det_fact2_val"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
-                android:gravity="end"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/divider" />
-
-        <!-- Fact 3: Modified -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="11dp"
-            android:paddingBottom="11dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Modified"
-                android:textColor="@color/text_tertiary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tv_det_modified"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
-                android:gravity="end"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/divider" />
-
-        <!-- Fact 4: Created -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="11dp"
-            android:paddingBottom="11dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Created"
-                android:textColor="@color/text_tertiary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tv_det_created"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
-                android:gravity="end"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/divider" />
-
-        <!-- Fact 5: Location (tappable to copy path) -->
-        <LinearLayout
-            android:id="@+id/row_det_location"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="11dp"
-            android:paddingBottom="11dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Location"
-                android:textColor="@color/text_tertiary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tv_det_location"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:ellipsize="start"
-                android:fontFamily="monospace"
-                android:gravity="end"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/divider" />
-
-        <!-- Fact 6: Permissions -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="11dp"
-            android:paddingBottom="11dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Permissions"
-                android:textColor="@color/text_tertiary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tv_det_perms"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:fontFamily="monospace"
-                android:gravity="end"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="12.5sp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Four Exact Verbs: Rename, Move, Copy, Delete -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:id="@+id/btn_det_rename"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="6dp"
+            android:layout_height="56dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_flagship_btn_tonal"
+            android:background="@drawable/bg_fy_hero_btn_bright"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/exo2_bold"
             android:gravity="center"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="4dp"
-                android:src="@drawable/ic_kosh_pen"
-                android:tint="@color/text_primary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="Rename"
-                android:textColor="@color/text_primary"
-                android:textSize="11.5sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/btn_det_move"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_flagship_btn_tonal"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="4dp"
-                android:src="@drawable/ic_kosh_move"
-                android:tint="@color/text_primary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="Move"
-                android:textColor="@color/text_primary"
-                android:textSize="11.5sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/btn_det_copy"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_flagship_btn_tonal"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="4dp"
-                android:src="@drawable/ic_kosh_copy"
-                android:tint="@color/text_primary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="Copy"
-                android:textColor="@color/text_primary"
-                android:textSize="11.5sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/btn_det_delete"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_kosh_btn_danger_ghost"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="4dp"
-                android:src="@drawable/ic_kosh_trash"
-                android:tint="@color/kosh_brick" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="Delete"
-                android:textColor="@color/kosh_brick"
-                android:textSize="11.5sp" />
-        </LinearLayout>
+            android:text="Open"
+            android:textColor="@color/fy_on_accent_deep"
+            android:textSize="14.5sp" />
     </LinearLayout>
 </LinearLayout>

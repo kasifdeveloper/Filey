@@ -1,25 +1,21 @@
-Filey 7.8 — full source + APK
+Filey 1.0 — full source + APK
 ===========================================
-APK:            Filey-7.8.apk
+APK:            Filey-1.0.apk
 Package:        com.filey.manager
-versionCode:    57
-versionName:    7.8
+versionCode:    1
+versionName:    1
 minSdk:         26 (Android 8)
 targetSdk:      34
 
 Structure
 ---------
-Filey-7.8.apk         signed release APK
-AndroidManifest.xml   app manifest
+Filey-1.0.apk         signed release APK
+AndroidManifest.xml   app manifest (versionCode 1 / versionName 1)
 src/                  Java source (com.filey.manager...)
 res/                  layouts, drawables, values
 build.sh              build script (aapt2 -> javac -> d8 -> zipalign -> apksigner)
 
-Signing
--------
-Always sign new versions with your own signing keystore — otherwise
-Android will refuse to update the installed app.
-
-Note: is zip ke source me build ke waqt lagaye 2 fixes shamil hain:
-- SidecarAudioEngine: static probe method se ownsDataSource wala finally block hataya
-- DestinationPickerPaneController: unused tvNote field declaration hataya
+Note
+----
+Ye build versionCode 1 / versionName 1 ke saath hai. Purani install ke upar
+install nahi hoga — pehle app uninstall karna hoga.

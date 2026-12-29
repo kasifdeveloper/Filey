@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group android:name="logo_root" android:pivotX="144" android:pivotY="144" android:scaleX="1.0" android:scaleY="1.0">
+        <group android:scaleX="1.45" android:scaleY="1.45" android:translateX="74.4" android:translateY="74.4">
+            <path android:fillColor="@color/fy_wp_shell" android:pathData="M14,26C14,22.13 17.13,19 21,19H37.2C39.36,19 41.4,19.99 42.73,21.7L46.6,26.6H75C78.87,26.6 82,29.73 82,33.6V70C82,73.87 78.87,77 75,77H21C17.13,77 14,73.87 14,70V26Z" />
+            <group android:name="logo_sheet" android:translateY="0">
+                <path android:fillColor="@color/fy_wp_sheet" android:pathData="M21.5,34C21.5,31.24 23.74,29 26.5,29H69.5C72.26,29 74.5,31.24 74.5,34V50H21.5V34Z" />
+                <path android:fillColor="@color/fy_wp_bar" android:pathData="M29,34.2H49C49.83,34.2 50.5,34.87 50.5,35.7C50.5,36.53 49.83,37.2 49,37.2H29C28.17,37.2 27.5,36.53 27.5,35.7C27.5,34.87 28.17,34.2 29,34.2Z" />
+            </group>
+            <group android:name="logo_front" android:translateY="0">
+                <path android:fillColor="@color/fy_wp_front" android:pathData="M14,44.8C14,40.93 17.13,37.8 21,37.8H75C78.87,37.8 82,40.93 82,44.8V70C82,73.87 78.87,77 75,77H21C17.13,77 14,73.87 14,70V44.8Z" />
+                <path android:fillAlpha="0.55" android:fillColor="@color/fy_wp_sheet" android:pathData="M21,37.8H75C77.5,37.8 79.7,39.1 80.95,41.1C79.7,40.05 78.1,39.4 76.2,39.4H19.8C17.9,39.4 16.3,40.05 15.05,41.1C16.3,39.1 18.5,37.8 21,37.8Z" />
+                <path android:fillColor="@color/fy_wp_glyph" android:pathData="M28,48.5C28,47.4 28.9,46.5 30,46.5H47.5C48.6,46.5 49.5,47.4 49.5,48.5C49.5,49.6 48.6,50.5 47.5,50.5H32.5V55.5H43.2C44.3,55.5 45.2,56.4 45.2,57.5C45.2,58.6 44.3,59.5 43.2,59.5H32.5V66.5C32.5,67.6 31.6,68.5 30.5,68.5H30C28.9,68.5 28,67.6 28,66.5V48.5Z" />
+                <path android:fillAlpha="0.32" android:fillColor="@color/fy_wp_glyph" android:pathData="M66.2,57.5A4,4 0 1,1 58.2,57.5A4,4 0 1,1 66.2,57.5Z" />
+            </group>
+        </group>
+    </group>
+</vector>

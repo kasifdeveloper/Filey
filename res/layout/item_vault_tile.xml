@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="118dp"
-    android:background="@drawable/bg_flagship_card">
+    android:layout_height="120dp"
+    android:background="@drawable/bg_fy_card_28">
 
     <ImageView
         android:id="@+id/iv_vault_icon"
@@ -10,8 +10,7 @@
         android:layout_height="match_parent"
         android:padding="28dp"
         android:scaleType="fitCenter"
-        android:src="@drawable/ic_kosh_image"
-        />
+        android:src="@drawable/ic_fl_image" />
 
     <!-- Subtle Video Play Pill (shown only for video/* items) -->
     <FrameLayout
@@ -19,30 +18,29 @@
         android:layout_width="28dp"
         android:layout_height="28dp"
         android:layout_gravity="center"
-        android:background="@drawable/bg_kosh_vault_badge"
+        android:background="@drawable/bg_fy_circle_btn_dark"
         android:visibility="gone">
 
         <ImageView
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_gravity="center"
-            android:src="@drawable/ic_kosh_play"
-            android:tint="#F3F1EC" />
+            android:src="@drawable/ic_fl_play"
+            android:tint="@color/fy_theater_ink" />
     </FrameLayout>
 
-    <!-- Selection Scrim + Checkmark Badge (top-start) -->
+    <!-- Selection Frame + Checkmark Badge -->
     <View
         android:id="@+id/vault_tile_select_scrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#44000000"
         android:visibility="gone" />
 
     <FrameLayout
         android:id="@+id/vault_tile_check_badge"
         android:layout_width="24dp"
         android:layout_height="24dp"
-        android:layout_gravity="top|start"
+        android:layout_gravity="top|end"
         android:layout_margin="7dp"
         android:visibility="gone">
 
@@ -51,8 +49,8 @@
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_gravity="center"
-            android:src="@drawable/ic_kosh_check"
-            android:tint="#FFFFFF" />
+            android:src="@drawable/ic_fl_check"
+            android:tint="@color/fy_on_accent" />
     </FrameLayout>
 
     <TextView
@@ -60,15 +58,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="#B80B0B0D"
         android:ellipsize="middle"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="@font/exo2_semibold"
         android:gravity="center"
         android:paddingStart="6dp"
-        android:paddingTop="4dp"
+        android:paddingTop="6dp"
         android:paddingEnd="6dp"
         android:paddingBottom="5dp"
         android:singleLine="true"
-        android:textColor="#F3F1EC"
-        android:textSize="10.5sp" />
+        android:textColor="@color/text_primary"
+        android:textSize="11.5sp" />
 </FrameLayout>

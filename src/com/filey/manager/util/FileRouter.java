@@ -15,6 +15,7 @@ import com.filey.manager.R;
 import com.filey.manager.engine.ZipEngine;
 import com.filey.manager.model.FileItem;
 import com.filey.manager.provider.FileyContentProvider;
+import com.filey.manager.ui.ApkInstallerSheet;
 import com.filey.manager.ui.ImageViewerActivity;
 import com.filey.manager.ui.MediaPlayerActivity;
 import com.filey.manager.ui.PdfViewerActivity;
@@ -173,6 +174,21 @@ public final class FileRouter {
             if (ctx != null) Toast.makeText(ctx, "APK file not found", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (ctx instanceof Activity) {
+            Activity act = (Activity) ctx;
+            if (!act.isFinishing() && !act.isDestroyed()) {
+                ApkInstallerSheet.show(act, apkFile);
+                return;
+            }
+        }
+        installApkViaSystem(ctx, apkFile);
+    }
+
+    public static void installApkViaSystem(Context ctx, File apkFile) {
+        if (ctx == null || apkFile == null || !apkFile.exists()) {
+            if (ctx != null) Toast.makeText(ctx, "APK file not found", Toast.LENGTH_SHORT).show();
+            return;
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     && !ctx.getPackageManager().canRequestPackageInstalls()) {
@@ -272,7 +288,7 @@ public final class FileRouter {
     private static boolean isTextFile(String name, String mime) {
         return mime.startsWith("text/")
                 || name.endsWith(".txt") || name.endsWith(".json") || name.endsWith(".xml")
-                || name.endsWith(".md") || name.endsWith(".csv") || name.endsWith(".tsv")
+                || name.endsWith(".md") || name.endsWith(".markdown") || name.endsWith(".mdown") || name.endsWith(".mkd") || name.endsWith(".csv") || name.endsWith(".tsv")
                 || name.endsWith(".log") || name.endsWith(".java") || name.endsWith(".kt")
                 || name.endsWith(".kts") || name.endsWith(".py") || name.endsWith(".js")
                 || name.endsWith(".jsx") || name.endsWith(".ts") || name.endsWith(".tsx")

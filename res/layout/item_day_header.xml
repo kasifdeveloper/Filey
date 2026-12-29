@@ -5,38 +5,40 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="4dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="0dp"
-    android:paddingBottom="2dp">
+    android:paddingTop="14dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="6dp">
 
     <TextView
         android:id="@+id/tv_day_header"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="@font/exo2"
         android:textColor="@color/text_primary"
-        android:textSize="14.5sp" />
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
     <FrameLayout
         android:id="@+id/btn_group_select"
-        android:layout_width="34dp"
-        android:layout_height="32dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/bg_circle_ripple"
         android:clickable="true"
         android:focusable="true">
 
         <FrameLayout
             android:id="@+id/v_group_select_circle"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:layout_gravity="center">
 
             <ImageView
                 android:id="@+id/iv_group_select"
-                android:layout_width="11dp"
-                android:layout_height="11dp"
+                android:layout_width="13.5dp"
+                android:layout_height="13.5dp"
                 android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_check"
+                android:src="@drawable/ic_fl_check"
                 android:tint="@color/text_secondary" />
         </FrameLayout>
     </FrameLayout>

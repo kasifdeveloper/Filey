@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fy_wp_shell">@android:color/system_accent1_800</color>
+    <color name="fy_wp_sheet">@android:color/system_accent1_50</color>
+    <color name="fy_wp_bar">@android:color/system_accent1_100</color>
+    <color name="fy_wp_front">@android:color/system_accent1_200</color>
+    <color name="fy_wp_glyph">@android:color/system_accent1_900</color>
+    <color name="fy_wp_lbg_start">@android:color/system_accent1_900</color>
+    <color name="fy_wp_lbg_end">@android:color/system_neutral1_900</color>
+    <color name="fy_wp_lfg_front">@android:color/system_accent1_200</color>
+    <color name="fy_wp_lfg_glyph">@android:color/system_accent1_900</color>
+</resources>

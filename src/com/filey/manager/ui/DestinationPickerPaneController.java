@@ -1,5 +1,7 @@
 package com.filey.manager.ui;
 
+import com.filey.manager.util.FileyThemeEngine;
+import android.content.res.ColorStateList;
 import android.app.Activity;
 import android.os.Environment;
 import android.text.InputType;
@@ -54,6 +56,7 @@ public class DestinationPickerPaneController {
         this.activity = activity;
         this.onClose = onClose;
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_destination_picker, parent, false);
+        AccentPalette.applyToTree(this.rootView);
 
         tvTitle = rootView.findViewById(R.id.tv_dp_title);
         tvSub = rootView.findViewById(R.id.tv_dp_sub);
@@ -66,14 +69,21 @@ public class DestinationPickerPaneController {
         recentsContainer = rootView.findViewById(R.id.container_dp_recents);
 
         int accent = AccentPalette.getAccentColor(activity);
+        int onAccent = AccentPalette.getOnAccentColor(activity);
         ThemeHelper.tintAccentPill(btnTopAction, accent, activity);
         btnTopAction.setTextColor(accent);
+        btnTopAction.setCompoundDrawableTintList(ColorStateList.valueOf(accent));
         ThemeHelper.tintAccentPill(btnUp, accent, activity);
         btnUp.setTextColor(accent);
+        btnUp.setCompoundDrawableTintList(ColorStateList.valueOf(accent));
         if (btnConfirm.getBackground() != null) {
             btnConfirm.getBackground().mutate().setTint(accent);
         }
-        btnConfirm.setTextColor(AccentPalette.getOnAccentColor(activity));
+        btnConfirm.setTextColor(onAccent);
+                View dockBottom = rootView.findViewById(R.id.dock_dp_bottom);
+        if (dockBottom != null) {
+            dockBottom.setBackground(FileyThemeEngine.rounded(activity, AccentPalette.getHeroContainer(activity), 36f));
+        }
 
         View badgeNew = rootView.findViewById(R.id.badge_dp_new_folder);
         ImageView ivNew = rootView.findViewById(R.id.iv_dp_new_folder);
@@ -117,7 +127,7 @@ public class DestinationPickerPaneController {
         tvSub.setText(count + (count == 1 ? " item" : " items")
                 + (totalBytes > 0 ? " \u00B7 " + FormatUtils.formatSize(totalBytes) : ""));
         btnTopAction.setText(verb + " here");
-        btnConfirm.setText(verb + " " + count + (count == 1 ? " item" : " items"));
+        ThemeHelper.setCenteredIconText(btnConfirm, R.drawable.ic_fl_check, AccentPalette.getOnAccentColor(activity), verb + " " + count + (count == 1 ? " item" : " items"), 18, 8);
 
         renderRecents();
         renderDir();
@@ -152,14 +162,14 @@ public class DestinationPickerPaneController {
             LinearLayout chip = new LinearLayout(activity);
             chip.setOrientation(LinearLayout.HORIZONTAL);
             chip.setGravity(Gravity.CENTER_VERTICAL);
-            chip.setBackgroundResource(R.drawable.bg_flagship_btn_tonal);
+            chip.setBackgroundResource(R.drawable.bg_fy_pill_28);
             chip.setPadding(ThemeHelper.dp(activity, 13), 0, ThemeHelper.dp(activity, 13), 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 34));
             lp.rightMargin = ThemeHelper.dp(activity, 8);
 
             ImageView iv = new ImageView(activity);
-            iv.setImageResource(R.drawable.ic_kosh_folder);
+            iv.setImageResource(R.drawable.ic_fl_folder);
             iv.setColorFilter(accent);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                     ThemeHelper.dp(activity, 14), ThemeHelper.dp(activity, 14));
@@ -215,7 +225,7 @@ public class DestinationPickerPaneController {
             LinearLayout row = new LinearLayout(activity);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setBackgroundResource(R.drawable.bg_flagship_card);
+            row.setBackgroundResource(R.drawable.bg_fy_card_28);
             row.setPadding(pad, ThemeHelper.dp(activity, 10), pad, ThemeHelper.dp(activity, 10));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -226,9 +236,9 @@ public class DestinationPickerPaneController {
             });
 
             FrameLayout tile = new FrameLayout(activity);
-            tile.setBackgroundResource(R.drawable.bg_flagship_icon_badge);
+            tile.setBackgroundResource(R.drawable.bg_fy_icon_badge_14);
             ImageView iv = new ImageView(activity);
-            iv.setImageResource(R.drawable.ic_kosh_folder);
+            iv.setImageResource(R.drawable.ic_fl_folder);
             ThemeHelper.tintBadge(tile, iv, accent, activity);
             tile.addView(iv, new FrameLayout.LayoutParams(
                     ThemeHelper.dp(activity, 18), ThemeHelper.dp(activity, 18), Gravity.CENTER));
@@ -255,7 +265,7 @@ public class DestinationPickerPaneController {
             row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             ImageView chev = new ImageView(activity);
-            chev.setImageResource(R.drawable.ic_kosh_chev_r);
+            chev.setImageResource(R.drawable.ic_fl_right);
             chev.setColorFilter(activity.getColor(R.color.text_tertiary));
             row.addView(chev, new LinearLayout.LayoutParams(ThemeHelper.dp(activity, 16), ThemeHelper.dp(activity, 16)));
 
@@ -286,7 +296,7 @@ public class DestinationPickerPaneController {
     }
 
     private void promptNewFolder() {
-        KoshDialog.input(activity, R.drawable.ic_kosh_folder, "New folder",
+        KoshDialog.input(activity, R.drawable.ic_fl_folder, "New folder",
                 "Folder name", "", InputType.TYPE_CLASS_TEXT, "Create", name -> {
                     if (!name.isEmpty() && FileOps.createFolder(activity, currentDir.getAbsolutePath(), name)) {
                         currentDir = new File(currentDir, name);

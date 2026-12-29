@@ -1,5 +1,7 @@
 package com.filey.manager.ui;
 
+import com.filey.manager.util.FileyThemeEngine;
+import android.content.res.ColorStateList;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -47,11 +49,18 @@ public class StorageAnalysisActivity extends BaseFileyActivity {
         largestContainer = findViewById(R.id.container_sa_largest);
 
         int accent = AccentPalette.getAccentColor(this);
+        int onAccent = AccentPalette.getOnAccentColor(this);
         if (btnFreeUp.getBackground() != null) {
             btnFreeUp.getBackground().mutate().setTint(accent);
         }
-        btnFreeUp.setTextColor(AccentPalette.getOnAccentColor(this));
-        btnSeeAll.setTextColor(accent);
+        btnFreeUp.setTextColor(onAccent);
+        ThemeHelper.setCenteredIconText(btnFreeUp, R.drawable.ic_fl_clean, onAccent, btnFreeUp.getText().toString(), 18, 8);
+                btnSeeAll.setTextColor(accent);
+        btnSeeAll.setCompoundDrawableTintList(ColorStateList.valueOf(accent));
+        View dockBottom = findViewById(R.id.dock_sa_bottom);
+        if (dockBottom != null) {
+            dockBottom.setBackground(FileyThemeEngine.rounded(this, AccentPalette.getHeroContainer(this), 36f));
+        }
 
         View btnBack = findViewById(R.id.btn_sa_back);
         View btnRefresh = findViewById(R.id.btn_sa_refresh);
@@ -126,7 +135,7 @@ public class StorageAnalysisActivity extends BaseFileyActivity {
         }
 
         long reclaimable = rep.totalRecoverableBytes();
-        btnFreeUp.setText("Free up " + FormatUtils.formatSize(reclaimable));
+        ThemeHelper.setCenteredIconText(btnFreeUp, R.drawable.ic_fl_clean, AccentPalette.getOnAccentColor(this), "Free up " + FormatUtils.formatSize(reclaimable), 18, 8);
     }
 
     private void addTypeRow(String label, long bytes, long total, int color, String catKey) {
@@ -171,7 +180,7 @@ public class StorageAnalysisActivity extends BaseFileyActivity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBackgroundResource(R.drawable.bg_flagship_card);
+        row.setBackgroundResource(R.drawable.bg_fy_card_28);
         int pad = ThemeHelper.dp(this, 12);
         row.setPadding(pad, ThemeHelper.dp(this, 10), pad, ThemeHelper.dp(this, 10));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -180,10 +189,10 @@ public class StorageAnalysisActivity extends BaseFileyActivity {
         row.setOnClickListener(v -> FileRouter.open(this, item, null));
 
         FrameLayout tile = new FrameLayout(this);
-        tile.setBackgroundResource(R.drawable.bg_flagship_icon_badge);
+        tile.setBackgroundResource(R.drawable.bg_fy_icon_badge_14);
         ImageView iv = new ImageView(this);
-        int iconRes = item.isVideo() ? R.drawable.ic_kosh_film
-                : (item.isImage() ? R.drawable.ic_kosh_image : R.drawable.ic_kosh_file);
+        int iconRes = item.isVideo() ? R.drawable.ic_fl_video
+                : (item.isImage() ? R.drawable.ic_fl_image : R.drawable.ic_fl_doc);
         int tint = item.isVideo() ? getColor(R.color.kosh_mauve)
                 : (item.isImage() ? getColor(R.color.kosh_slate) : getColor(R.color.kosh_clay));
         iv.setImageResource(iconRes);

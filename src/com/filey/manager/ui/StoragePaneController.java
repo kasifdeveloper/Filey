@@ -1,5 +1,7 @@
 package com.filey.manager.ui;
 
+import com.filey.manager.util.FileyThemeEngine;
+import android.content.res.ColorStateList;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
@@ -62,6 +64,7 @@ public final class StoragePaneController {
         this.categoryOpener = categoryOpener;
 
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_storage_analysis, parent, false);
+        AccentPalette.applyToTree(this.rootView);
         this.rootView.setFitsSystemWindows(false);
         this.rootView.setClickable(true);
 
@@ -123,11 +126,18 @@ public final class StoragePaneController {
 
     private void applyAccents() {
         int accent = AccentPalette.getAccentColor(activity);
+        int onAccent = AccentPalette.getOnAccentColor(activity);
         if (btnFreeUp.getBackground() != null) {
             btnFreeUp.getBackground().mutate().setTint(accent);
         }
-        btnFreeUp.setTextColor(AccentPalette.getOnAccentColor(activity));
-        btnSeeAll.setTextColor(accent);
+        btnFreeUp.setTextColor(onAccent);
+        ThemeHelper.setCenteredIconText(btnFreeUp, R.drawable.ic_fl_clean, onAccent, btnFreeUp.getText().toString(), 18, 8);
+                btnSeeAll.setTextColor(accent);
+        btnSeeAll.setCompoundDrawableTintList(ColorStateList.valueOf(accent));
+        View dockBottom = rootView.findViewById(R.id.dock_sa_bottom);
+        if (dockBottom != null) {
+            dockBottom.setBackground(FileyThemeEngine.rounded(activity, AccentPalette.getHeroContainer(activity), 36f));
+        }
     }
 
     private void loadData(boolean forceRefresh) {
@@ -194,7 +204,7 @@ public final class StoragePaneController {
             loading.setTextColor(activity.getColor(R.color.text_tertiary));
             loading.setTextSize(12.5f);
             largestContainer.addView(loading);
-            btnFreeUp.setText("Clean storage");
+            ThemeHelper.setCenteredIconText(btnFreeUp, R.drawable.ic_fl_clean, AccentPalette.getOnAccentColor(activity), "Clean storage", 18, 8);
             return;
         }
 
@@ -212,7 +222,7 @@ public final class StoragePaneController {
         }
 
         long reclaimable = rep.totalRecoverableBytes();
-        btnFreeUp.setText("Free up " + FormatUtils.formatSize(reclaimable));
+        ThemeHelper.setCenteredIconText(btnFreeUp, R.drawable.ic_fl_clean, AccentPalette.getOnAccentColor(activity), "Free up " + FormatUtils.formatSize(reclaimable), 18, 8);
     }
 
     private void addTypeRow(String label, long bytes, long total, int color, String catKey) {
@@ -264,7 +274,7 @@ public final class StoragePaneController {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBackgroundResource(R.drawable.bg_flagship_card);
+        row.setBackgroundResource(R.drawable.bg_fy_card_28);
         int pad = ThemeHelper.dp(activity, 12);
         row.setPadding(pad, ThemeHelper.dp(activity, 10), pad, ThemeHelper.dp(activity, 10));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -273,10 +283,10 @@ public final class StoragePaneController {
         row.setOnClickListener(v -> FileRouter.open(activity, item, null));
 
         FrameLayout tile = new FrameLayout(activity);
-        tile.setBackgroundResource(R.drawable.bg_flagship_icon_badge);
+        tile.setBackgroundResource(R.drawable.bg_fy_icon_badge_14);
         ImageView iv = new ImageView(activity);
-        int iconRes = item.isVideo() ? R.drawable.ic_kosh_film
-                : (item.isImage() ? R.drawable.ic_kosh_image : R.drawable.ic_kosh_file);
+        int iconRes = item.isVideo() ? R.drawable.ic_fl_video
+                : (item.isImage() ? R.drawable.ic_fl_image : R.drawable.ic_fl_doc);
         int tint = item.isVideo() ? activity.getColor(R.color.kosh_mauve)
                 : (item.isImage() ? activity.getColor(R.color.kosh_slate) : activity.getColor(R.color.kosh_clay));
         iv.setImageResource(iconRes);

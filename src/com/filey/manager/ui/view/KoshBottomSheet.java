@@ -55,33 +55,37 @@ public final class KoshBottomSheet {
         SwipeDismissContainer container = new SwipeDismissContainer(activity, dialog, baseDim, true);
         containerRef[0] = container;
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setBackgroundResource(R.drawable.bg_flagship_sheet);
-        int padH = ThemeHelper.dp(activity, 20f);
-        int padTop = ThemeHelper.dp(activity, 12f);
-        int padBot = ThemeHelper.dp(activity, 24f);
+        container.setBackgroundResource(R.drawable.bg_fy_sheet_40);
+        int padH = ThemeHelper.dp(activity, 16f);
+        int padTop = ThemeHelper.dp(activity, 10f);
+        int padBot = ThemeHelper.dp(activity, 20f);
         container.setPadding(padH, padTop, padH, padBot);
 
-        // Refined pill handle: 40dp x 4dp
+        // Sleek M3 Expressive pill handle: 36dp x 4dp
         View handle = new View(activity);
-        handle.setBackgroundResource(R.drawable.bg_kosh_handle);
+        handle.setBackgroundResource(R.drawable.bg_fy_drag_handle);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ThemeHelper.dp(activity, 40f),
+                ThemeHelper.dp(activity, 36f),
                 ThemeHelper.dp(activity, 4f));
         hlp.gravity = Gravity.CENTER_HORIZONTAL;
-        hlp.bottomMargin = ThemeHelper.dp(activity, 16f);
+        hlp.bottomMargin = ThemeHelper.dp(activity, 12f);
         container.addView(handle, hlp);
 
         container.addView(contentView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        final boolean reduced = MotionSpec.isReducedMotion(activity);
+        if (!reduced) {
+            container.setVisibility(View.INVISIBLE);
+        }
         dialog.setContentView(container);
 
         Window w = dialog.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             w.setWindowAnimations(0);
-            w.setDimAmount(MotionSpec.isReducedMotion(activity) ? baseDim : 0f);
+            w.setDimAmount(reduced ? baseDim : 0f);
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
@@ -89,30 +93,29 @@ public final class KoshBottomSheet {
             w.setAttributes(lp);
         }
 
-        dialog.setOnShowListener(d -> {
-            if (MotionSpec.isReducedMotion(activity)) return;
-            float startY = (container.getHeight() > 0 ? container.getHeight() : ThemeHelper.dp(activity, 280f))
-                    + ThemeHelper.dp(activity, 24f);
-            container.setAlpha(1f);
-            container.setScaleX(1f);
-            container.setScaleY(1f);
-            container.setTranslationY(startY);
-            MotionSpec.animateWindowDim(dialog.getWindow(), 0f, baseDim, 195L, MotionSpec.EMPHASIZED_DECEL);
-            container.animate()
-                    .translationY(0f)
-                    .setDuration(195L)
-                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                    .withLayer()
-                    .start();
-            if (contentView instanceof ViewGroup) {
-                ViewGroup vg = (ViewGroup) contentView;
-                if (vg.getChildCount() == 1 && vg.getChildAt(0) instanceof ViewGroup) {
-                    MotionSpec.staggerReveal((ViewGroup) vg.getChildAt(0), 6, 22L);
-                } else {
-                    MotionSpec.staggerReveal(vg, 6, 22L);
+        if (!reduced) {
+            container.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    container.getViewTreeObserver().removeOnPreDrawListener(this);
+                    float startY = (container.getHeight() > 0 ? container.getHeight() : ThemeHelper.dp(activity, 260f))
+                            + ThemeHelper.dp(activity, 16f);
+                    container.setTranslationY(startY);
+                    container.setAlpha(1f);
+                    container.setScaleX(1f);
+                    container.setScaleY(1f);
+                    container.setVisibility(View.VISIBLE);
+                    MotionSpec.animateWindowDim(dialog.getWindow(), 0f, baseDim, 200L, MotionSpec.EMPHASIZED_DECEL);
+                    container.animate()
+                            .translationY(0f)
+                            .setDuration(200L)
+                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                            .withLayer()
+                            .start();
+                    return true;
                 }
-            }
-        });
+            });
+        }
         return dialog;
     }
 
@@ -209,7 +212,7 @@ public final class KoshBottomSheet {
                         }
                     }
                     float rawDy = ev.getRawY() - downRawY;
-                    dragY = rawDy < 0f ? rawDy * 0.18f : rawDy;
+                    dragY = (bottomAnchored && rawDy < 0f) ? 0f : (rawDy < 0f ? rawDy * 0.18f : rawDy);
                     applyDragVisuals(dragY);
                     return true;
 
@@ -238,6 +241,7 @@ public final class KoshBottomSheet {
         }
 
         private void applyDragVisuals(float dy) {
+            if (bottomAnchored && dy < 0f) dy = 0f;
             float h = Math.max(ThemeHelper.dp(getContext(), 220f), getHeight());
             float progress = Math.max(0f, Math.min(1f, dy / (h * 0.85f)));
             setPivotX(getWidth() * 0.5f);

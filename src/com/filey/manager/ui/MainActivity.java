@@ -43,11 +43,17 @@ import com.filey.manager.engine.ThumbnailLoader;
 import com.filey.manager.model.CategoryStats;
 import com.filey.manager.model.FileItem;
 import com.filey.manager.model.StorageVolumeInfo;
+import com.filey.manager.ui.view.FileyLogoDrawable;
 import com.filey.manager.ui.view.HeroCarouselView;
+import com.filey.manager.ui.view.WavyRingView;
+import com.filey.manager.ui.view.MiniEqualizerView;
+import com.filey.manager.ui.view.WavyProgressView;
 import com.filey.manager.util.AccentPalette;
+import com.filey.manager.util.FileyThemeEngine;
 import com.filey.manager.util.FileRouter;
 import com.filey.manager.util.FormatUtils;
 import com.filey.manager.util.PermissionHelper;
+import com.filey.manager.util.MediaPlayerSession;
 import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
@@ -131,6 +137,12 @@ public class MainActivity extends BaseFileyActivity
     private MediaOverlayController mediaOverlay;
     private View audioMiniPlayer, miniArtBox, btnMiniPlayWrap, btnMiniNext, miniProgressTrack, miniProgressFill;
     private ImageView ivMiniArt, btnMiniPlay;
+    private MiniEqualizerView miniEqView;
+    private WavyProgressView miniWavyProgress;
+    private TextView tvHeroStorageOf;
+    private com.filey.manager.ui.view.WavyRingView fyScallopedGauge;
+    private com.filey.manager.ui.view.SegmentedStorageBar drawerSegStorageBar;
+    private TextView tvDrawerStorageUsedLine, tvDrawerCleanBadge, tvDrawerTrashBadge;
     private TextView tvMiniTitle, tvMiniSub;
     private static final int REQ_OPEN_SAF_DOC = 4092;
     private static final int TAB_HOME = 0;
@@ -149,6 +161,15 @@ public class MainActivity extends BaseFileyActivity
     private int trashReturnTab = TAB_HOME;
     private int cleanReviewReturnTab = TAB_CLEAN;
     private int appearanceReturnTab = TAB_HOME;
+    private static boolean pendingRestoreAppearance = false;
+    private static int pendingAppearanceReturnTab = TAB_HOME;
+
+    public static void markRestoreAppearanceOnRecreate(android.app.Activity a) {
+        if (a instanceof MainActivity) {
+            pendingRestoreAppearance = true;
+            pendingAppearanceReturnTab = ((MainActivity) a).appearanceReturnTab;
+        }
+    }
     private int destPickerReturnTab = TAB_HOME;
     private boolean homeDirty = false;
     private boolean cleanDirty = false;
@@ -162,6 +183,8 @@ public class MainActivity extends BaseFileyActivity
     private FileListAdapter searchAdapter;
     private List<FileItem> allSearchResults = new ArrayList<>();
     private int activeSearchFilter = 0;
+    private int searchDateFilterMode = 0; // 0=Any, 1=Today, 2=This week, 3=This month
+    private int searchSizeFilterMode = 0; // 0=Any, 1=>10MB, 2=>50MB, 3=>100MB
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -169,6 +192,44 @@ public class MainActivity extends BaseFileyActivity
             setTheme(R.style.Theme_Filey);
         }
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                getSplashScreen().setOnExitAnimationListener(splashView -> {
+                    if (splashView == null) return;
+                    View iconView = splashView.getIconView();
+                    if (iconView != null) {
+                        iconView.animate()
+                                .scaleX(1.04f)
+                                .scaleY(1.04f)
+                                .alpha(0f)
+                                .setDuration(210L)
+                                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                                .start();
+                    }
+                    View homeRoot = findViewById(R.id.main_window_root);
+                    if (homeRoot != null && !MotionSpec.isReducedMotion(this)) {
+                        homeRoot.animate().cancel();
+                        homeRoot.setScaleX(0.985f);
+                        homeRoot.setScaleY(0.985f);
+                        homeRoot.animate()
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .setDuration(220L)
+                                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                                .withLayer()
+                                .start();
+                    }
+                    splashView.animate()
+                            .alpha(0f)
+                            .setDuration(220L)
+                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                            .withEndAction(() -> {
+                                try { splashView.remove(); } catch (Throwable ignored) {}
+                            })
+                            .start();
+                });
+            } catch (Throwable ignored) {}
+        }
         if (!PermissionHelper.hasFullStorageAccess(this)) {
             startActivity(new Intent(this, PermissionActivity.class));
             finish();
@@ -211,8 +272,8 @@ public class MainActivity extends BaseFileyActivity
                     if (r > 0) cachedInsets[2] = r; else r = cachedInsets[2];
                 }
                 if (v.getPaddingLeft() != l || v.getPaddingTop() != t
-                        || v.getPaddingRight() != r || v.getPaddingBottom() != b) {
-                    v.setPadding(l, t, r, b);
+                        || v.getPaddingRight() != r || v.getPaddingBottom() != 0) {
+                    v.setPadding(l, t, r, 0);
                 }
                 return insets;
             });
@@ -227,6 +288,13 @@ public class MainActivity extends BaseFileyActivity
             List<FileItem> cachedR = StorageEngine.getCachedRecentFiles();
             if (cachedR != null && !cachedR.isEmpty()) renderRecentCards(cachedR);
         } catch (Throwable ignored) {}
+        if (pendingRestoreAppearance) {
+            pendingRestoreAppearance = false;
+            final int retTab = pendingAppearanceReturnTab;
+            main.post(() -> {
+                if (!isFinishing() && !isDestroyed()) openAppearanceInWindow(retTab);
+            });
+        }
     }
 
     @Override
@@ -288,6 +356,14 @@ public class MainActivity extends BaseFileyActivity
         super.onPause();
     }
 
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (mediaOverlay != null && mediaOverlay.isShowing()) {
+            mediaOverlay.onConfigurationChanged(newConfig);
+        }
+    }
+
     private void bindViews() {
         recentHeader = findViewById(R.id.recent_section_header);
         heroRecentCarousel = findViewById(R.id.hero_recent_carousel);
@@ -298,12 +374,18 @@ public class MainActivity extends BaseFileyActivity
         tvMiniSub = findViewById(R.id.tv_mini_sub);
         btnMiniPlayWrap = findViewById(R.id.btn_mini_play_wrap);
         btnMiniPlay = findViewById(R.id.btn_mini_play);
+        miniEqView = findViewById(R.id.mini_eq_view);
+        miniWavyProgress = findViewById(R.id.mini_wavy_progress);
+        if (miniWavyProgress != null) {
+            miniWavyProgress.setScrubbable(false);
+            miniWavyProgress.setColors(AccentPalette.getHeroGaugeAccent(this), AccentPalette.getHeroTrack(this));
+        }
         btnMiniNext = findViewById(R.id.btn_mini_next);
         miniProgressTrack = findViewById(R.id.mini_progress_track);
         miniProgressFill = findViewById(R.id.mini_progress_fill);
         View btnMiniClose = findViewById(R.id.btn_mini_close);
         if (audioMiniPlayer != null) {
-            final int miniRadius = ThemeHelper.dp(this, 18f);
+            final int miniRadius = ThemeHelper.dp(this, 32f);
             audioMiniPlayer.setClipToOutline(true);
             audioMiniPlayer.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override public void getOutline(View v, android.graphics.Outline outline) {
@@ -318,7 +400,7 @@ public class MainActivity extends BaseFileyActivity
             });
         }
         if (miniArtBox != null) {
-            final int artRadius = ThemeHelper.dp(this, 11f);
+            final int artRadius = ThemeHelper.dp(this, 18f);
             miniArtBox.setClipToOutline(true);
             miniArtBox.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override public void getOutline(View v, android.graphics.Outline outline) {
@@ -354,13 +436,70 @@ public class MainActivity extends BaseFileyActivity
         tvAppSize = findViewById(R.id.tv_cat_apps_size);
 
         cardSafeFolder = findViewById(R.id.card_col_safe_folder);
-        pbInternalTrack = findViewById(R.id.pb_internal_track);
-        pbInternalFill = findViewById(R.id.pb_internal_fill);
+        pbInternalTrack = null;
+        pbInternalFill = null;
         tvInternalFree = findViewById(R.id.tv_storage_internal_free);
+        tvHeroStorageOf = findViewById(R.id.tv_hero_storage_of);
+        fyScallopedGauge = findViewById(R.id.fy_scalloped_gauge);
+        View btnHeroCleanUp = findViewById(R.id.btn_hero_clean_up);
+        if (btnHeroCleanUp != null) {
+            ThemeHelper.applyPressScale(btnHeroCleanUp);
+            btnHeroCleanUp.setOnClickListener(v -> openInWindowTab(1));
+        }
+        View drawerHome = findViewById(R.id.drawer_item_home);
+        if (drawerHome != null) drawerHome.setOnClickListener(v -> closeDrawer());
+        View drawerStarred = findViewById(R.id.drawer_item_starred);
+        if (drawerStarred != null) drawerStarred.setOnClickListener(v -> {
+            closeDrawer();
+            openFavoritesInWindow("Starred");
+        });
+        TextView chipDate = findViewById(R.id.chip_search_date);
+        if (chipDate != null) {
+            final String[] dateLabels = {"Any date", "Today", "This week", "This month"};
+            styleSearchFilterChip(chipDate, R.drawable.ic_lu_calendar, dateLabels[searchDateFilterMode], searchDateFilterMode > 0);
+            chipDate.setOnClickListener(v -> showThemedFilterDropdown(chipDate, dateLabels, searchDateFilterMode, idx -> {
+                searchDateFilterMode = idx;
+                styleSearchFilterChip(chipDate, R.drawable.ic_lu_calendar, dateLabels[searchDateFilterMode], searchDateFilterMode > 0);
+                if (etSearch != null && !etSearch.getText().toString().trim().isEmpty()) {
+                    applySearchFilter(-1L);
+                }
+            }));
+        }
+        TextView chipSize = findViewById(R.id.chip_search_size);
+        if (chipSize != null) {
+            final String[] sizeLabels = {"Any size", "> 10 MB", "> 50 MB", "> 100 MB"};
+            styleSearchFilterChip(chipSize, R.drawable.ic_fl_phone, sizeLabels[searchSizeFilterMode], searchSizeFilterMode > 0);
+            chipSize.setOnClickListener(v -> showThemedFilterDropdown(chipSize, sizeLabels, searchSizeFilterMode, idx -> {
+                searchSizeFilterMode = idx;
+                styleSearchFilterChip(chipSize, R.drawable.ic_fl_phone, sizeLabels[searchSizeFilterMode], searchSizeFilterMode > 0);
+                if (etSearch != null && !etSearch.getText().toString().trim().isEmpty()) {
+                    applySearchFilter(-1L);
+                }
+            }));
+        }
+        View qLarge = findViewById(R.id.search_quick_large);
+        if (qLarge != null) qLarge.setOnClickListener(v -> {
+            closeSearchOverlay();
+            openCleanReviewInWindow("large", "Large files", 0);
+        });
+        View qShots = findViewById(R.id.search_quick_shots);
+        if (qShots != null) qShots.setOnClickListener(v -> {
+            closeSearchOverlay();
+            openCleanReviewInWindow("screenshots", "Old screenshots", 0);
+        });
+        View qDl = findViewById(R.id.search_quick_dl);
+        if (qDl != null) qDl.setOnClickListener(v -> {
+            closeSearchOverlay();
+            openCategory(StorageEngine.CAT_DOWNLOADS, "Downloads");
+        });
         tvOtherTitle = findViewById(R.id.tv_storage_other_title);
         tvOtherSub = findViewById(R.id.tv_storage_other_sub);
         ivOtherStorage = findViewById(R.id.iv_storage_other);
         tvDrawerStorageSub = findViewById(R.id.tv_drawer_storage_sub);
+        drawerSegStorageBar = findViewById(R.id.drawer_seg_storage_bar);
+        tvDrawerStorageUsedLine = findViewById(R.id.tv_drawer_storage_used_line);
+        tvDrawerCleanBadge = findViewById(R.id.tv_drawer_clean_badge);
+        tvDrawerTrashBadge = findViewById(R.id.tv_drawer_trash_badge);
 
         drawerScrim = findViewById(R.id.drawer_scrim);
         drawerPanel = findViewById(R.id.drawer_panel);
@@ -374,7 +513,7 @@ public class MainActivity extends BaseFileyActivity
 
         // Recent "See all"
         findViewById(R.id.btn_recent_see_all).setOnClickListener(v ->
-                openCategory(StorageEngine.CAT_IMAGES, "Recent media"));
+                openCategory(StorageEngine.CAT_RECENT, "Recent"));
 
         // Categories (2x3) with tactile press scale
         wireCard(R.id.card_cat_downloads, () -> openCategory(StorageEngine.CAT_DOWNLOADS, "Downloads"));
@@ -433,39 +572,92 @@ public class MainActivity extends BaseFileyActivity
      * Applies soft-tinted squircle Lucide badges and live Theme Studio accent harmony
      * across Home cards, floating dock, inline storage bar, and drawer.
      */
+    private void refreshDrawerLogo() {
+        ImageView logo = findViewById(R.id.iv_drawer_logo);
+        if (logo != null) {
+            if (logo.getDrawable() instanceof FileyLogoDrawable) {
+                ((FileyLogoDrawable) logo.getDrawable()).updateFromTheme(this);
+            } else {
+                logo.setImageDrawable(new FileyLogoDrawable(this));
+            }
+        }
+    }
+
     private void applyFlagshipAccentsAndBadges() {
+        refreshDrawerLogo();
         int accent = AccentPalette.getAccentColor(this);
+        int heroBg = AccentPalette.getHeroContainer(this);
+        int onAccent = AccentPalette.getOnAccentColor(this);
 
-        // Categories — refined earth-tone category palette
-        ThemeHelper.tintBadge(findViewById(R.id.badge_cat_downloads), findViewById(R.id.iv_cat_downloads), getColor(R.color.cat_downloads), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_cat_images), findViewById(R.id.iv_cat_images), getColor(R.color.cat_images), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_cat_videos), findViewById(R.id.iv_cat_videos), getColor(R.color.cat_videos), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_cat_audio), findViewById(R.id.iv_cat_audio), getColor(R.color.cat_audio), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_cat_documents), findViewById(R.id.iv_cat_documents), getColor(R.color.cat_documents), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_cat_apps), findViewById(R.id.iv_cat_apps), accent, this);
+        // Dynamic Hero Storage Card & Drawer Storage Card
+        View heroCard = findViewById(R.id.card_storage_internal);
+        if (heroCard != null) heroCard.setBackground(FileyThemeEngine.rounded(this, heroBg, 28f));
+        View drawerHero = findViewById(R.id.drawer_storage_card);
+        if (drawerHero != null) drawerHero.setBackground(FileyThemeEngine.rounded(this, heroBg, 28f));
+        int heroActionBg = AccentPalette.getHeroActionBg(this);
+        int heroActionFg = AccentPalette.getHeroActionFg(this);
+        int heroGaugeAccent = AccentPalette.getHeroGaugeAccent(this);
+        View btnHeroClean = findViewById(R.id.btn_hero_clean_up);
+        if (btnHeroClean != null) btnHeroClean.setBackground(FileyThemeEngine.rounded(this, heroActionBg, 26f));
+        ImageView ivHeroClean = findViewById(R.id.iv_hero_clean_icon);
+        if (ivHeroClean != null) ivHeroClean.setColorFilter(heroActionFg);
+        TextView tvHeroClean = findViewById(R.id.tv_hero_clean_label);
+        if (tvHeroClean != null) tvHeroClean.setTextColor(heroActionFg);
+        if (fyScallopedGauge != null) fyScallopedGauge.setAccentColor(heroGaugeAccent);
 
-        // Collections — synced to active Theme Studio accent
-        ThemeHelper.tintBadge(findViewById(R.id.badge_col_starred), findViewById(R.id.iv_col_starred), accent, this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_col_safe), findViewById(R.id.iv_col_safe), accent, this);
+        // Categories — Exact Filey Expressive Dual-Tone Squircle Badges
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_cat_downloads), findViewById(R.id.iv_cat_downloads),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_DOWNLOADS),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_DOWNLOADS), 14f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_cat_images), findViewById(R.id.iv_cat_images),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_IMAGES),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_IMAGES), 14f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_cat_videos), findViewById(R.id.iv_cat_videos),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_VIDEOS),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_VIDEOS), 14f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_cat_audio), findViewById(R.id.iv_cat_audio),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_AUDIO),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_AUDIO), 14f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_cat_documents), findViewById(R.id.iv_cat_documents),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_DOCUMENTS),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_DOCUMENTS), 14f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_cat_apps), findViewById(R.id.iv_cat_apps),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_APPS),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_APPS), 14f, this);
 
-        // All storage
-        ThemeHelper.tintBadge(findViewById(R.id.badge_storage_internal), findViewById(R.id.iv_storage_internal), accent, this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_storage_other), ivOtherStorage, getColor(R.color.kosh_slate), this);
+        // Bottom Collections & Storage Badges
+        ImageView ivColStar = findViewById(R.id.iv_col_starred);
+        if (ivColStar != null) ivColStar.setColorFilter(accent);
+        ImageView ivColSafe = findViewById(R.id.iv_col_safe);
+        if (ivColSafe != null) ivColSafe.setColorFilter(accent);
+        ImageView ivInternal = findViewById(R.id.iv_storage_internal);
+        if (ivInternal != null) ivInternal.setColorFilter(AccentPalette.getHeroSubText(this));
+        if (ivOtherStorage != null) ivOtherStorage.setColorFilter(ThemeHelper.isNightActive(this) ? AccentPalette.getHeroSubText(this) : getColor(R.color.text_primary));
 
-        // Inline storage fill bar accent
+        // Inline storage fill bar accent (white on colored hero in Light Mode, accent in Dark Mode)
         GradientDrawable fillGd = new GradientDrawable();
         fillGd.setCornerRadius(ThemeHelper.dp(this, 4f));
-        fillGd.setColor(accent);
-        pbInternalFill.setBackground(fillGd);
+        fillGd.setColor(heroGaugeAccent);
+        if (pbInternalFill != null) pbInternalFill.setBackground(fillGd);
 
-        // Floating dock Clean pill highlight synced with active accent
-
-        // Drawer badges
-        ThemeHelper.tintBadge(findViewById(R.id.badge_drawer_clean), findViewById(R.id.iv_drawer_clean), getColor(R.color.kosh_sage), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_drawer_safe), findViewById(R.id.iv_drawer_safe), accent, this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_drawer_trash), findViewById(R.id.iv_drawer_trash), getColor(R.color.kosh_brick), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_drawer_appearance), findViewById(R.id.iv_drawer_appearance), accent, this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_drawer_settings), findViewById(R.id.iv_drawer_settings), getColor(R.color.text_secondary), this);
+        // Drawer Dual-Tone Badges
+        boolean isDarkMode = ThemeHelper.isNightActive(this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_drawer_clean), findViewById(R.id.iv_drawer_clean),
+                isDarkMode ? heroBg : AccentPalette.getSoftBg(this), accent, 11f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_drawer_starred), findViewById(R.id.iv_drawer_starred),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_STARRED),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_STARRED), 11f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_drawer_safe), findViewById(R.id.iv_drawer_safe),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_DOWNLOADS),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_DOWNLOADS), 11f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_drawer_trash), findViewById(R.id.iv_drawer_trash),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_TRASH),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_TRASH), 11f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_drawer_appearance), findViewById(R.id.iv_drawer_appearance),
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_AUDIO),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_AUDIO), 11f, this);
+        FileyThemeEngine.styleDualToneBadge(findViewById(R.id.badge_drawer_settings), findViewById(R.id.iv_drawer_settings),
+                AccentPalette.getSoftBg(this), accent, 11f, this);
     }
 
     private void openSafeFolder() {
@@ -492,28 +684,116 @@ public class MainActivity extends BaseFileyActivity
     }
 
     private void showCollectionsMenu(View anchor) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(0, ThemeHelper.dp(this, 2f), 0, ThemeHelper.dp(this, 4f));
+
+        android.graphics.Typeface exoBold = android.graphics.Typeface.create(
+                getResources().getFont(R.font.exo2), android.graphics.Typeface.BOLD);
+
+        TextView title = new TextView(this);
+        title.setText("Collections");
+        title.setTextSize(22f);
+        title.setTypeface(exoBold);
+        title.setTextColor(getColor(R.color.text_primary));
+        title.setPadding(ThemeHelper.dp(this, 4f), 0, 0, ThemeHelper.dp(this, 12f));
+        root.addView(title);
+
+        final android.app.Dialog[] dlgRef = new android.app.Dialog[1];
+
+        // Group 1: Open Starred & Open Safe folder (#151E1D, 28dp radius)
+        LinearLayout grp1 = new LinearLayout(this);
+        grp1.setOrientation(LinearLayout.VERTICAL);
+        grp1.setBackgroundResource(R.drawable.bg_fy_card_28);
+        int pv = ThemeHelper.dp(this, 4f);
+        grp1.setPadding(0, pv, 0, pv);
+
+        grp1.addView(buildCollectionSheetRow(exoBold, R.drawable.ic_fl_star,
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_STARRED),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_STARRED), "Open Starred", false, false, () -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            openFavoritesInWindow("Starred");
+        }, null));
+        grp1.addView(buildCollectionSheetRow(exoBold, R.drawable.ic_fl_lock,
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_DOWNLOADS),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_DOWNLOADS), "Open Safe folder", false, false, () -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            openSafeFolder();
+        }, null));
+        root.addView(grp1);
+
+        // Group 2: Hide Safe folder from Home with live KoshSwitch
+        LinearLayout grp2 = new LinearLayout(this);
+        grp2.setOrientation(LinearLayout.VERTICAL);
+        grp2.setBackgroundResource(R.drawable.bg_fy_card_28);
+        grp2.setPadding(0, pv, 0, pv);
+        LinearLayout.LayoutParams g2lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        g2lp.topMargin = ThemeHelper.dp(this, 10f);
         boolean hidden = AppPrefs.isSafeFolderHidden(this);
-        int accent = AccentPalette.getAccentColor(this);
-        int brass = getColor(R.color.kosh_brass);
-        List<FileActionMenuHelper.SheetAction> actions = new ArrayList<>();
-        actions.add(new FileActionMenuHelper.SheetAction(
-                hidden ? R.drawable.ic_kosh_eye : R.drawable.ic_kosh_eye_off,
-                hidden ? "Show Safe folder" : "Hide Safe folder",
-                accent, false, () -> {
-                    AppPrefs.setSafeFolderHidden(this, !hidden);
+        grp2.addView(buildCollectionSheetRow(exoBold, R.drawable.ic_fl_shield,
+                FileyThemeEngine.getCategoryBg(this, FileyThemeEngine.CAT_SAFE),
+                FileyThemeEngine.getCategoryFg(this, FileyThemeEngine.CAT_SAFE), "Hide Safe folder from Home",
+                true, hidden, null, (sw, checked) -> {
+                    AppPrefs.setSafeFolderHidden(this, checked);
                     updateSafeFolderVisibility();
                 }));
-        actions.add(new FileActionMenuHelper.SheetAction(
-                R.drawable.ic_kosh_star, "Open Starred", brass, false,
-                () -> openCategory(FolderActivity.CAT_FAVORITES, getString(R.string.cat_favorites))));
-        if (!hidden) {
-            actions.add(new FileActionMenuHelper.SheetAction(
-                    R.drawable.ic_kosh_shield, "Open Safe folder", accent, false,
-                    this::openSafeFolder));
+        root.addView(grp2, g2lp);
+
+        dlgRef[0] = com.filey.manager.ui.view.KoshBottomSheet.create(this, root);
+        dlgRef[0].show();
+    }
+
+    private View buildCollectionSheetRow(android.graphics.Typeface exoBold, int iconRes, int badgeBg, int badgeFg, String label,
+                                         boolean isSwitch, boolean initialChecked,
+                                         Runnable onClick,
+                                         com.filey.manager.ui.view.KoshSwitch.OnCheckedChangeListener switchListener) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemeHelper.dp(this, 56f)));
+        row.setPadding(ThemeHelper.dp(this, 10f), 0, ThemeHelper.dp(this, 14f), 0);
+
+        FrameLayout badge = new FrameLayout(this);
+        int bsz = ThemeHelper.dp(this, 38f);
+        badge.setBackground(FileyThemeEngine.rounded(this, badgeBg, 12f));
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(badgeFg);
+        int isz = ThemeHelper.dp(this, 20f);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(isz, isz);
+        ilp.gravity = Gravity.CENTER;
+        badge.addView(iv, ilp);
+        row.addView(badge, new LinearLayout.LayoutParams(bsz, bsz));
+
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(15f);
+        tv.setTypeface(exoBold);
+        tv.setTextColor(getColor(R.color.text_primary));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(ThemeHelper.dp(this, 12f));
+        row.addView(tv, tlp);
+
+        if (isSwitch) {
+            final com.filey.manager.ui.view.KoshSwitch sw = new com.filey.manager.ui.view.KoshSwitch(this);
+            sw.setChecked(initialChecked, false);
+            if (switchListener != null) sw.setOnCheckedChangeListener(switchListener);
+            row.addView(sw, new LinearLayout.LayoutParams(ThemeHelper.dp(this, 52f), ThemeHelper.dp(this, 32f)));
+            row.setOnClickListener(v -> sw.setChecked(!sw.isChecked(), true));
+        } else {
+            ImageView chev = new ImageView(this);
+            chev.setImageResource(R.drawable.ic_fl_right);
+            chev.setColorFilter(getColor(R.color.text_secondary));
+            int csz = ThemeHelper.dp(this, 18f);
+            row.addView(chev, new LinearLayout.LayoutParams(csz, csz));
+            if (onClick != null) {
+                ThemeHelper.applyPressScale(row);
+                row.setOnClickListener(v -> onClick.run());
+            }
         }
-        FileActionMenuHelper.showCustomTwoColumnMenu(
-                this, null, R.drawable.ic_kosh_shield, accent,
-                "Collections", "Starred & Safe folder", actions, null);
+        return row;
     }
 
     private void updateSafeFolderVisibility() {
@@ -522,17 +802,10 @@ public class MainActivity extends BaseFileyActivity
     }
 
     private void openOtherStorage() {
-        if (removableVolume != null) {
-            openFolder(removableVolume.rootPath, removableVolume.name);
-            return;
-        }
-        try {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("*/*");
-            startActivityForResult(i, REQ_OPEN_SAF_DOC);
-        } catch (Throwable t) {
-            Toast.makeText(this, "No external or cloud provider available", Toast.LENGTH_SHORT).show();
+        Intent i = new Intent(this, OtherStorageActivity.class);
+        startActivity(i);
+        if (!MotionSpec.isReducedMotion(this)) {
+            overridePendingTransition(R.anim.activity_open_enter, R.anim.activity_open_exit);
         }
     }
 
@@ -541,9 +814,11 @@ public class MainActivity extends BaseFileyActivity
     private void refreshRecentsFast() {
         if (isFinishing() || isDestroyed()) return;
         recentIo.execute(() -> {
-            List<FileItem> recents = StorageEngine.loadRecentFiles(this, 16);
+            List<FileItem> fullRecents = StorageEngine.loadRecentFiles(this, 200);
+            List<FileItem> strip = fullRecents.size() > 16
+                    ? new ArrayList<>(fullRecents.subList(0, 16)) : fullRecents;
             main.post(() -> {
-                if (!isFinishing() && !isDestroyed()) renderRecentCards(recents);
+                if (!isFinishing() && !isDestroyed()) renderRecentCards(strip);
             });
         });
     }
@@ -582,13 +857,19 @@ public class MainActivity extends BaseFileyActivity
         CategoryStats cachedS = StorageEngine.getCachedCategoryStats();
         if (cachedS != null) renderCategorySizes(cachedS);
         List<FileItem> cachedR = StorageEngine.getCachedRecentFiles();
-        if (cachedR != null && !cachedR.isEmpty()) renderRecentCards(cachedR);
+        if (cachedR != null && !cachedR.isEmpty()) {
+            List<FileItem> cachedStrip = cachedR.size() > 16
+                    ? new ArrayList<>(cachedR.subList(0, 16)) : cachedR;
+            renderRecentCards(cachedStrip);
+        }
 
-        // Fast-lane recent files refresh: never waits behind category scan or CleanEngine prewarm
+        // Fast-lane recent files refresh: loads 200 in <25ms (zero-syscall) warming both Home strip & Recent See All
         recentIo.execute(() -> {
-            List<FileItem> recents = StorageEngine.loadRecentFiles(this, 16);
+            List<FileItem> fullRecents = StorageEngine.loadRecentFiles(this, 200);
+            List<FileItem> strip = fullRecents.size() > 16
+                    ? new ArrayList<>(fullRecents.subList(0, 16)) : fullRecents;
             main.post(() -> {
-                if (!isFinishing() && !isDestroyed()) renderRecentCards(recents);
+                if (!isFinishing() && !isDestroyed()) renderRecentCards(strip);
             });
         });
 
@@ -603,15 +884,40 @@ public class MainActivity extends BaseFileyActivity
             main.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (stats != null) renderCategorySizes(stats);
-                if (!cleanPrewarmed && CleanEngine.getCachedReport() == null) {
+                if (!cleanPrewarmed) {
                     cleanPrewarmed = true;
-                    main.postDelayed(() -> {
-                        if (!isFinishing() && !isDestroyed() && CleanEngine.getCachedReport() == null) {
-                            bgIo.execute(() -> {
-                                try { CleanEngine.prewarm(getApplicationContext()); } catch (Throwable ignored) {}
-                            });
+                    // Idle pre-inflate FolderPane so the very first category/folder tap has 0ms inflation lag
+                    android.os.Looper.myQueue().addIdleHandler(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            ensureFolderPane();
                         }
-                    }, 1500L);
+                        return false;
+                    });
+                    // Quietly prewarm top category caches on low-priority background thread for instant 1st-time opens
+                    main.postDelayed(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        bgIo.execute(() -> {
+                            android.content.Context appCtx = getApplicationContext();
+                            String[] warmCats = {
+                                    StorageEngine.CAT_RECENT,
+                                    StorageEngine.CAT_IMAGES,
+                                    StorageEngine.CAT_DOWNLOADS,
+                                    StorageEngine.CAT_VIDEOS,
+                                    StorageEngine.CAT_DOCUMENTS,
+                                    StorageEngine.CAT_AUDIO
+                            };
+                            for (String wc : warmCats) {
+                                try {
+                                    if (StorageEngine.getCachedCategory(wc, StorageEngine.SORT_DATE_DESC) == null) {
+                                        StorageEngine.listCategory(appCtx, wc, StorageEngine.SORT_DATE_DESC);
+                                    }
+                                } catch (Throwable ignored) {}
+                            }
+                            if (CleanEngine.getCachedReport() == null) {
+                                try { CleanEngine.prewarm(appCtx); } catch (Throwable ignored) {}
+                            }
+                        });
+                    }, 450L);
                 }
             });
         });
@@ -621,26 +927,48 @@ public class MainActivity extends BaseFileyActivity
         removableVolume = null;
         if (vols != null && !vols.isEmpty()) {
             StorageVolumeInfo internal = vols.get(0);
-            String freeStr = FormatUtils.formatSize(internal.freeBytes) + " free";
-            tvInternalFree.setText(freeStr);
-            tvDrawerStorageSub.setText(FormatUtils.formatSize(internal.usedBytes)
-                    + " used \u00B7 " + freeStr);
-
-            final float usedRatio = internal.totalBytes > 0L
-                    ? Math.max(0.04f, Math.min(1f, (float) internal.usedBytes / (float) internal.totalBytes))
-                    : 0f;
-            pbInternalTrack.post(() -> {
-                int trackW = pbInternalTrack.getWidth();
-                if (trackW > 0) {
-                    int targetW = Math.max(ThemeHelper.dp(this, 6f), Math.round(trackW * usedRatio));
-                    if (targetW != lastInternalBarW) {
-                        lastInternalBarW = targetW;
-                        ViewGroup.LayoutParams lp = pbInternalFill.getLayoutParams();
-                        lp.width = targetW;
-                        pbInternalFill.setLayoutParams(lp);
-                    }
-                }
-            });
+            String freeSizeOnly = FormatUtils.formatSize(internal.freeBytes);
+            String freeStr = freeSizeOnly + " free";
+            if (tvHeroStorageOf != null) {
+                tvHeroStorageOf.setText("free of " + FormatUtils.formatSize(internal.totalBytes));
+            }
+            if (fyScallopedGauge != null && internal.totalBytes > 0L) {
+                float ratio = Math.max(0f, Math.min(1f, (float) internal.usedBytes / (float) internal.totalBytes));
+                int pct = Math.round(ratio * 100f);
+                fyScallopedGauge.setProgress(ratio, pct + "%", "used", true);
+            }
+            String freeNum = freeSizeOnly;
+            String freeUnit = "";
+            int spIdx = freeSizeOnly.indexOf(' ');
+            if (spIdx > 0) {
+                freeNum = freeSizeOnly.substring(0, spIdx);
+                freeUnit = freeSizeOnly.substring(spIdx + 1) + " ";
+            }
+            // Keep whole integer display when >= 10 GB like HTML ("33" / "GB free of 119 GB")
+            if (freeNum.contains(".") && freeNum.length() >= 4) {
+                try {
+                    double dv = Double.parseDouble(freeNum);
+                    if (dv >= 10.0) freeNum = String.valueOf(Math.round(dv));
+                } catch (Exception ignored) {}
+            }
+            tvInternalFree.setText(freeNum);
+            if (tvHeroStorageOf != null) {
+                tvHeroStorageOf.setText(freeUnit + "free of " + FormatUtils.formatSize(internal.totalBytes));
+            }
+            String drawerUsedStr = FormatUtils.formatSize(internal.usedBytes)
+                    + " of " + FormatUtils.formatSize(internal.totalBytes) + " used";
+            if (tvDrawerStorageUsedLine != null) {
+                tvDrawerStorageUsedLine.setText(drawerUsedStr);
+            } else if (tvDrawerStorageSub != null) {
+                tvDrawerStorageSub.setText(drawerUsedStr);
+            }
+            if (drawerSegStorageBar != null && internal.totalBytes > 0L) {
+                int accentBar = AccentPalette.getHeroSubText(this);
+                int trackBar = 0x44FFFFFF;
+                drawerSegStorageBar.setSegments(internal.totalBytes,
+                        new com.filey.manager.ui.view.SegmentedStorageBar.Segment(internal.usedBytes, accentBar),
+                        new com.filey.manager.ui.view.SegmentedStorageBar.Segment(internal.freeBytes, trackBar));
+            }
 
             for (int i = 1; i < vols.size(); i++) {
                 if (vols.get(i).isRemovable) {
@@ -650,12 +978,12 @@ public class MainActivity extends BaseFileyActivity
             }
         }
         if (removableVolume != null) {
-            ivOtherStorage.setImageResource(R.drawable.ic_kosh_drive);
+            ivOtherStorage.setImageResource(R.drawable.ic_fl_cloud);
             tvOtherTitle.setText(removableVolume.name);
             tvOtherSub.setVisibility(View.VISIBLE);
             tvOtherSub.setText(FormatUtils.formatSize(removableVolume.freeBytes) + " free");
         } else {
-            ivOtherStorage.setImageResource(R.drawable.ic_kosh_cloud);
+            ivOtherStorage.setImageResource(R.drawable.ic_fl_cloud);
             tvOtherTitle.setText("Other storage");
             tvOtherSub.setText("");
             tvOtherSub.setVisibility(View.GONE);
@@ -731,111 +1059,124 @@ public class MainActivity extends BaseFileyActivity
                 ivFallback.setVisibility(View.VISIBLE);
             }
 
-            // Bottom gradient scrim
-            View scrim = new View(this);
-            scrim.setBackgroundResource(R.drawable.bg_gf_scrim_bottom);
-            card.addView(scrim, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, ThemeHelper.dp(this, 80f), Gravity.BOTTOM));
-
-            // Video play badge
+            // Video play badge only for videos (clean full-bleed 01-home.png parity)
             if (item.isVideo()) {
                 int playBoxSz = ThemeHelper.dp(this, 36f);
                 FrameLayout playBox = new FrameLayout(this);
                 playBox.setBackgroundResource(R.drawable.bg_gf_play_circle);
                 ImageView ivPlay = new ImageView(this);
-                ivPlay.setImageResource(R.drawable.ic_kosh_play);
+                ivPlay.setImageResource(R.drawable.ic_fl_play);
                 ivPlay.setColorFilter(Color.parseColor("#131514"));
                 int pIco = ThemeHelper.dp(this, 15f);
                 playBox.addView(ivPlay, new FrameLayout.LayoutParams(pIco, pIco, Gravity.CENTER));
                 card.addView(playBox, new FrameLayout.LayoutParams(playBoxSz, playBoxSz, Gravity.CENTER));
             }
 
-            // Top-right 3-dot circular dark scrim button
-            int menuSz = ThemeHelper.dp(this, 30f);
-            FrameLayout btnMore = new FrameLayout(this);
-            btnMore.setBackgroundResource(R.drawable.bg_gf_circle_dark);
-            ImageView ivMore = new ImageView(this);
-            ivMore.setImageResource(R.drawable.ic_kosh_dots_v);
-            ivMore.setColorFilter(Color.WHITE);
-            int mIco = ThemeHelper.dp(this, 15f);
-            btnMore.addView(ivMore, new FrameLayout.LayoutParams(mIco, mIco, Gravity.CENTER));
-            FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(menuSz, menuSz, Gravity.TOP | Gravity.END);
-            mlp.topMargin = ThemeHelper.dp(this, 10f);
-            mlp.rightMargin = ThemeHelper.dp(this, 10f);
-            btnMore.setOnClickListener(v -> FileActionMenuHelper.showForQuickItem(MainActivity.this, item, () -> {
-                markDataMutated();
-                refreshDashboard();
-            }, (oldFile, newFile) -> {
-                markDataMutatedKeepCleanCache();
-                refreshRecentsFast();
-            }));
-            card.addView(btnMore, mlp);
-
-            // Bottom text stack: filename + parent folder (fades in smoothly when card becomes Hero)
-            LinearLayout textCol = new LinearLayout(this);
-            textCol.setOrientation(LinearLayout.VERTICAL);
-            int padH = ThemeHelper.dp(this, 12f);
-            int padB = ThemeHelper.dp(this, 11f);
-            textCol.setPadding(padH, 0, padH, padB);
-
-            TextView tvName = new TextView(this);
-            tvName.setText(item.name);
-            tvName.setTextColor(Color.WHITE);
-            tvName.setTextSize(13f);
-            tvName.setTypeface(null, Typeface.BOLD);
-            tvName.setSingleLine(true);
-            tvName.setEllipsize(TextUtils.TruncateAt.END);
-
-            File parent = new File(item.path).getParentFile();
-            TextView tvFolder = new TextView(this);
-            tvFolder.setText(parent != null ? parent.getName() : "Storage");
-            tvFolder.setTextColor(Color.parseColor("#D8DCD9"));
-            tvFolder.setTextSize(11.5f);
-            tvFolder.setSingleLine(true);
-            tvFolder.setEllipsize(TextUtils.TruncateAt.END);
-
-            textCol.addView(tvName);
-            textCol.addView(tvFolder);
-            card.addView(textCol, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-
-            card.setMorphTargets(ivThumb, btnMore, textCol, null);
+            card.setMorphTargets(ivThumb, null, null, null);
             card.setOnClickListener(v -> FileRouter.open(MainActivity.this, item, recents));
+            card.setOnLongClickListener(v -> {
+                FileActionMenuHelper.showForQuickItem(MainActivity.this, item, () -> {
+                    markDataMutated();
+                    refreshDashboard();
+                }, (oldFile, newFile) -> {
+                    markDataMutatedKeepCleanCache();
+                    refreshRecentsFast();
+                });
+                return true;
+            });
             heroRecentCarousel.addView(card);
         }
-        heroRecentCarousel.resetScroll();
+        if (heroRecentCarousel.getScrollX() == 0) heroRecentCarousel.resetScroll();
     }
 
     private int iconForItem(FileItem item) {
-        if (item.isImage()) return R.drawable.ic_kosh_image;
-        if (item.isVideo()) return R.drawable.ic_kosh_film;
-        if (item.isAudio()) return R.drawable.ic_kosh_music;
-        return R.drawable.ic_kosh_file;
+        if (item.isImage()) return R.drawable.ic_fl_image;
+        if (item.isVideo()) return R.drawable.ic_fl_video;
+        if (item.isAudio()) return R.drawable.ic_fl_music;
+        return R.drawable.ic_fl_doc;
     }
 
     // ==================== SLIDE-IN DRAWER ====================
 
+    private void refreshDrawerLiveBadges() {
+        io.execute(() -> {
+            long trashBytes = 0L;
+            try {
+                List<com.filey.manager.data.TrashStore.TrashItem> tItems =
+                        com.filey.manager.data.TrashStore.get(this).listAll();
+                if (tItems != null) {
+                    for (com.filey.manager.data.TrashStore.TrashItem ti : tItems) {
+                        if (ti != null && ti.size > 0L) trashBytes += ti.size;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            long junkBytes = 0L;
+            try {
+                com.filey.manager.engine.CleanEngine.CleanReport rep =
+                        com.filey.manager.engine.CleanEngine.getCachedReport();
+                if (rep == null) {
+                    rep = com.filey.manager.engine.CleanEngine.loadDiskSnapshotIfFresh(this);
+                }
+                if (rep != null) {
+                    junkBytes = rep.totalJunkBytes();
+                    if (junkBytes <= 0L) junkBytes = rep.totalRecoverableBytes();
+                }
+            } catch (Throwable ignored) {}
+            final long finalTrash = trashBytes;
+            final long finalJunk = junkBytes;
+            main.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (tvDrawerCleanBadge != null) {
+                    if (finalJunk > 0L) {
+                        tvDrawerCleanBadge.setText(FormatUtils.formatSize(finalJunk) + " junk");
+                        tvDrawerCleanBadge.setTextColor(AccentPalette.getAccentColor(this));
+                        tvDrawerCleanBadge.setVisibility(View.VISIBLE);
+                    } else {
+                        tvDrawerCleanBadge.setVisibility(View.GONE);
+                    }
+                }
+                if (tvDrawerTrashBadge != null) {
+                    if (finalTrash > 0L) {
+                        tvDrawerTrashBadge.setText(FormatUtils.formatSize(finalTrash));
+                        tvDrawerTrashBadge.setVisibility(View.VISIBLE);
+                    } else {
+                        tvDrawerTrashBadge.setVisibility(View.GONE);
+                    }
+                }
+            });
+        });
+    }
+
     private void openDrawer() {
         if (drawerOpen) return;
         drawerOpen = true;
+        refreshDrawerLiveBadges();
         drawerScrim.animate().cancel();
+        drawerPanel.animate().cancel();
         drawerScrim.setVisibility(View.VISIBLE);
+        drawerPanel.setVisibility(View.VISIBLE);
+        if (MotionSpec.isReducedMotion(this)) {
+            drawerScrim.setAlpha(1f);
+            drawerPanel.setTranslationX(0f);
+            return;
+        }
         drawerScrim.setAlpha(0f);
         drawerScrim.animate()
                 .alpha(1f)
                 .setDuration(MotionSpec.DUR_MEDIUM)
                 .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .withLayer()
                 .setListener(null)
                 .start();
 
-        drawerPanel.animate().cancel();
-        drawerPanel.setVisibility(View.VISIBLE);
-        float startX = -ThemeHelper.dp(this, 298f);
+        int pw = drawerPanel.getWidth();
+        float startX = -(pw > 0 ? pw : ThemeHelper.dp(this, 298f));
         drawerPanel.setTranslationX(startX);
         drawerPanel.animate()
                 .translationX(0f)
                 .setDuration(MotionSpec.DUR_MEDIUM)
                 .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .withLayer()
                 .setListener(null)
                 .start();
     }
@@ -844,18 +1185,27 @@ public class MainActivity extends BaseFileyActivity
         if (!drawerOpen) return;
         drawerOpen = false;
         drawerScrim.animate().cancel();
+        drawerPanel.animate().cancel();
+        if (MotionSpec.isReducedMotion(this)) {
+            drawerScrim.setAlpha(0f);
+            drawerScrim.setVisibility(View.GONE);
+            drawerPanel.setVisibility(View.GONE);
+            return;
+        }
         drawerScrim.animate()
                 .alpha(0f)
                 .setDuration(MotionSpec.DUR_EXIT)
                 .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                .withLayer()
                 .withEndAction(() -> drawerScrim.setVisibility(View.GONE))
                 .start();
-        float endX = -ThemeHelper.dp(this, 298f);
-        drawerPanel.animate().cancel();
+        int pw = drawerPanel.getWidth();
+        float endX = -(pw > 0 ? pw : ThemeHelper.dp(this, 298f));
         drawerPanel.animate()
                 .translationX(endX)
                 .setDuration(MotionSpec.DUR_EXIT)
                 .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                .withLayer()
                 .withEndAction(() -> drawerPanel.setVisibility(View.GONE))
                 .start();
     }
@@ -869,10 +1219,138 @@ public class MainActivity extends BaseFileyActivity
         renderSearchEmptyContent();
     }
 
+    private void clearPressStatesRecursive(View v) {
+        if (v == null) return;
+        v.setPressed(false);
+        v.jumpDrawablesToCurrentState();
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                clearPressStatesRecursive(vg.getChildAt(i));
+            }
+        }
+    }
+
+    private interface OnFilterIndexSelected {
+        void onSelected(int index);
+    }
+
+    private void showThemedFilterDropdown(View anchor, String[] options, int selectedIdx,
+                                          OnFilterIndexSelected callback) {
+        if (anchor == null || options == null || options.length == 0) return;
+        int accent = AccentPalette.getAccentColor(this);
+        boolean night = ThemeHelper.isNightActive(this);
+
+        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
+        card.setOrientation(android.widget.LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(getColor(R.color.fy_sheet));
+        bg.setCornerRadius(ThemeHelper.dp(this, 20));
+        bg.setStroke(ThemeHelper.dp(this, 1), ThemeHelper.withAlpha(accent, night ? 52 : 38));
+        card.setBackground(bg);
+        card.setElevation(ThemeHelper.dp(this, 12));
+        int pad = ThemeHelper.dp(this, 8);
+        card.setPadding(pad, pad, pad, pad);
+
+        android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                card,
+                ThemeHelper.dp(this, 190),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setAnimationStyle(0);
+        popup.setElevation(ThemeHelper.dp(this, 12));
+
+        for (int i = 0; i < options.length; i++) {
+            final int idx = i;
+            boolean active = (i == selectedIdx);
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            int ph = ThemeHelper.dp(this, 14);
+            int pv = ThemeHelper.dp(this, 11);
+            row.setPadding(ph, pv, ph, pv);
+
+            android.graphics.drawable.GradientDrawable rBg = new android.graphics.drawable.GradientDrawable();
+            rBg.setCornerRadius(ThemeHelper.dp(this, 13));
+            rBg.setColor(active ? ThemeHelper.withAlpha(accent, night ? 44 : 28) : android.graphics.Color.TRANSPARENT);
+            android.graphics.drawable.GradientDrawable rMask = new android.graphics.drawable.GradientDrawable();
+            rMask.setCornerRadius(ThemeHelper.dp(this, 13));
+            rMask.setColor(android.graphics.Color.WHITE);
+            row.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ThemeHelper.withAlpha(accent, 34)),
+                    rBg, rMask));
+
+            TextView tv = new TextView(this);
+            tv.setText(options[i]);
+            tv.setTextSize(14f);
+            tv.setTextColor(active ? accent : getColor(R.color.text_primary));
+            if (active) tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            row.addView(tv, new android.widget.LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (active) {
+                ImageView ivChk = new ImageView(this);
+                ivChk.setImageResource(R.drawable.ic_fl_check);
+                ivChk.setColorFilter(accent);
+                int csz = ThemeHelper.dp(this, 16);
+                row.addView(ivChk, new android.widget.LinearLayout.LayoutParams(csz, csz));
+            }
+
+            row.setOnClickListener(v -> {
+                if (MotionSpec.isReducedMotion(this)) {
+                    popup.dismiss();
+                    if (callback != null) callback.onSelected(idx);
+                } else {
+                    card.animate().cancel();
+                    card.animate()
+                            .alpha(0f)
+                            .scaleX(0.92f)
+                            .scaleY(0.92f)
+                            .setDuration(105L)
+                            .setInterpolator(MotionSpec.EMPHASIZED_ACCEL)
+                            .withLayer()
+                            .withEndAction(() -> {
+                                try { popup.dismiss(); } catch (Throwable ignored) {}
+                                if (callback != null) callback.onSelected(idx);
+                            })
+                            .start();
+                }
+            });
+            card.addView(row, new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        if (!MotionSpec.isReducedMotion(this)) {
+            card.setAlpha(0f);
+            card.setScaleX(0.88f);
+            card.setScaleY(0.88f);
+            card.setTranslationY(-ThemeHelper.dp(this, 6f));
+        }
+        popup.showAsDropDown(anchor, 0, ThemeHelper.dp(this, 6));
+        if (!MotionSpec.isReducedMotion(this)) {
+            card.post(() -> {
+                card.setPivotX(card.getWidth() * 0.5f);
+                card.setPivotY(0f);
+                card.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .translationY(0f)
+                        .setDuration(165L)
+                        .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                        .withLayer()
+                        .start();
+            });
+        }
+    }
+
     private void closeSearchOverlay() {
+        clearPressStatesRecursive(searchOverlay);
         hideKeyboard(etSearch);
         etSearch.setText("");
-        MotionSpec.slideOutOpaqueToBottom(searchOverlay, 0f, 145L, null);
+        MotionSpec.slideOutOpaqueToBottom(searchOverlay, 0f, 145L, () -> clearPressStatesRecursive(searchOverlay));
     }
 
     private void setupSearch() {
@@ -881,8 +1359,11 @@ public class MainActivity extends BaseFileyActivity
         searchEmptyState = findViewById(R.id.search_empty_state);
         searchResultsState = findViewById(R.id.search_results_state);
         lblRecentSearches = findViewById(R.id.row_recent_searches_header);
-        View btnClearRecent = findViewById(R.id.btn_clear_recent_searches);
+        TextView btnClearRecent = findViewById(R.id.btn_clear_recent_searches);
         if (btnClearRecent != null) {
+            int clearFg = AccentPalette.getAccentColor(this);
+            btnClearRecent.setTextColor(clearFg);
+            btnClearRecent.setCompoundDrawablesRelative(null, null, null, null);
             btnClearRecent.setOnClickListener(v -> {
                 AppPrefs.clearRecentSearches(MainActivity.this);
                 renderSearchEmptyContent();
@@ -997,50 +1478,131 @@ public class MainActivity extends BaseFileyActivity
 
     private void renderSearchEmptyContent() {
         searchShortcutChips.removeAllViews();
-        String[][] shortcuts = {
+        final String[][] tiles = {
                 {"Images", StorageEngine.CAT_IMAGES},
                 {"Videos", StorageEngine.CAT_VIDEOS},
                 {"Audio", StorageEngine.CAT_AUDIO},
                 {"Documents", StorageEngine.CAT_DOCUMENTS},
-                {"Downloads", StorageEngine.CAT_DOWNLOADS}
+                {"Downloads", StorageEngine.CAT_DOWNLOADS},
+                {"APKs", StorageEngine.CAT_APPS}
         };
-        for (String[] sc : shortcuts) {
-            TextView chip = makeChip(sc[0], false);
-            chip.setOnClickListener(v -> {
-                closeSearchOverlay();
-                openCategory(sc[1], sc[0]);
-            });
-            searchShortcutChips.addView(chip);
+        final int[] tileIcons = {
+                R.drawable.ic_fl_image, R.drawable.ic_fl_video, R.drawable.ic_fl_music,
+                R.drawable.ic_fl_doc, R.drawable.ic_fl_download, R.drawable.ic_fl_apk
+        };
+        final int[] tileCats = {
+                FileyThemeEngine.CAT_IMAGES, FileyThemeEngine.CAT_VIDEOS, FileyThemeEngine.CAT_AUDIO,
+                FileyThemeEngine.CAT_DOCUMENTS, FileyThemeEngine.CAT_DOWNLOADS, FileyThemeEngine.CAT_APPS
+        };
+        boolean darkSearch = ThemeHelper.isNightActive(this);
+        int gap = ThemeHelper.dp(this, 8f);
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (r > 0) rlp.topMargin = gap;
+            for (int c = 0; c < 3; c++) {
+                final int idx = r * 3 + c;
+                int tBg = FileyThemeEngine.getCategoryBg(this, tileCats[idx]);
+                int tFg = FileyThemeEngine.getCategoryFg(this, tileCats[idx]);
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                tile.setBackground(FileyThemeEngine.rounded(this, tBg, 24f));
+                tile.setMinimumHeight(ThemeHelper.dp(this, 82f));
+                int p = ThemeHelper.dp(this, 10f);
+                tile.setPadding(p, p, p, p);
+
+                ImageView iv = new ImageView(this);
+                iv.setImageResource(tileIcons[idx]);
+                iv.setColorFilter(darkSearch ? getColor(R.color.fy_hero_text) : tFg);
+                int isz = ThemeHelper.dp(this, 28f);
+                tile.addView(iv, new LinearLayout.LayoutParams(isz, isz));
+
+                TextView tv = new TextView(this);
+                tv.setText(tiles[idx][0]);
+                tv.setTextColor(darkSearch ? getColor(R.color.fy_hero_text) : tFg);
+                tv.setTextSize(12.5f);
+                tv.setTypeface(FileyThemeEngine.getExo2(this, 700));
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                tlp.topMargin = ThemeHelper.dp(this, 6f);
+                tile.addView(tv, tlp);
+
+                ThemeHelper.applyPressScale(tile);
+                tile.setOnClickListener(v -> {
+                    closeSearchOverlay();
+                    openCategory(tiles[idx][1], tiles[idx][0]);
+                });
+
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ThemeHelper.dp(this, 78f), 1f);
+                if (c > 0) lp.leftMargin = gap;
+                row.addView(tile, lp);
+            }
+            searchShortcutChips.addView(row, rlp);
         }
+
+        // Populate Quick Finds live stats (Large files, Old screenshots, Downloads)
+        io.execute(() -> {
+            try {
+                com.filey.manager.engine.CleanEngine.CleanReport rep = com.filey.manager.engine.CleanEngine.getCachedReport();
+                if (rep == null) rep = com.filey.manager.engine.CleanEngine.loadDiskSnapshotIfFresh(MainActivity.this);
+                if (rep == null) rep = com.filey.manager.engine.CleanEngine.scan(MainActivity.this);
+                final long largeB = rep != null ? rep.largeBytes : 0L;
+                final int largeC = rep != null && rep.largeFiles != null ? rep.largeFiles.size() : 0;
+                final long shotB = rep != null ? rep.screenshotsBytes : 0L;
+                final long dlB = rep != null ? rep.downloadsBytes : 0L;
+                main.post(() -> {
+                    if (isFinishing()) return;
+                    TextView tvLs = findViewById(R.id.tv_quick_large_size);
+                    TextView tvLc = findViewById(R.id.tv_quick_large_count);
+                    TextView tvSs = findViewById(R.id.tv_quick_shots_sub);
+                    TextView tvDs = findViewById(R.id.tv_quick_dl_sub);
+                    if (tvLs != null && largeB > 0) tvLs.setText(FormatUtils.formatSize(largeB));
+                    if (tvLc != null && largeC > 0) tvLc.setText(largeC + " files");
+                    if (tvSs != null && shotB > 0) {
+                        tvSs.setText(FormatUtils.formatSize(shotB));
+                        tvSs.setVisibility(View.VISIBLE);
+                    }
+                    if (tvDs != null && dlB > 0) {
+                        tvDs.setText(FormatUtils.formatSize(dlB));
+                        tvDs.setVisibility(View.VISIBLE);
+                    }
+                });
+            } catch (Throwable ignored) {}
+        });
 
         searchRecentList.removeAllViews();
         List<String> recent = AppPrefs.getRecentSearches(this);
         lblRecentSearches.setVisibility(recent.isEmpty() ? View.GONE : View.VISIBLE);
+        searchRecentList.setVisibility(recent.isEmpty() ? View.GONE : View.VISIBLE);
         for (String q : recent) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            int pv = ThemeHelper.dp(this, 12f);
+            int pv = ThemeHelper.dp(this, 11f);
             row.setPadding(0, pv, 0, pv);
 
             ImageView iv = new ImageView(this);
-            iv.setImageResource(R.drawable.ic_kosh_clock);
+            iv.setImageResource(R.drawable.ic_fl_clock);
             iv.setColorFilter(getColor(R.color.text_tertiary));
-            int ico = ThemeHelper.dp(this, 16f);
+            int ico = ThemeHelper.dp(this, 18f);
             row.addView(iv, new LinearLayout.LayoutParams(ico, ico));
 
             TextView tv = new TextView(this);
             tv.setText(q);
             tv.setTextColor(getColor(R.color.text_primary));
-            tv.setTextSize(14.5f);
+            tv.setTextSize(14f);
+            tv.setTypeface(FileyThemeEngine.getExo2(this, 500));
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            tlp.leftMargin = ThemeHelper.dp(this, 14f);
+            tlp.leftMargin = ThemeHelper.dp(this, 12f);
             row.addView(tv, tlp);
 
             ImageView btnDel = new ImageView(this);
-            btnDel.setImageResource(R.drawable.ic_kosh_close);
+            btnDel.setImageResource(R.drawable.ic_fl_close);
             btnDel.setColorFilter(getColor(R.color.text_tertiary));
-            int delSz = ThemeHelper.dp(this, 30f);
+            int delSz = ThemeHelper.dp(this, 32f);
             int delPad = ThemeHelper.dp(this, 7f);
             btnDel.setPadding(delPad, delPad, delPad, delPad);
             btnDel.setOnClickListener(v -> {
@@ -1072,10 +1634,58 @@ public class MainActivity extends BaseFileyActivity
         }
     }
 
+    private void styleSearchFilterChip(TextView chip, int startIconRes, String label, boolean active) {
+        if (chip == null) return;
+        chip.setText(label);
+        int textFg;
+        int iconFg;
+        if (active) {
+            int activeBg = AccentPalette.getAccentColor(this);
+            chip.setBackground(ThemeHelper.rippleRounded(this, activeBg, 11f));
+            textFg = ThemeHelper.contrastColorFor(activeBg);
+            iconFg = textFg;
+        } else {
+            chip.setBackgroundResource(R.drawable.bg_fy_chip_outlined_14);
+            textFg = getColor(R.color.text_primary);
+            iconFg = getColor(R.color.text_secondary);
+        }
+        chip.setTextColor(textFg);
+        chip.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(iconFg));
+        int sz = ThemeHelper.dp(this, 15f);
+        android.graphics.drawable.Drawable dStart = getDrawable(startIconRes);
+        if (dStart != null) {
+            dStart = dStart.mutate();
+            dStart.setBounds(0, 0, sz, sz);
+            dStart.setTint(iconFg);
+        }
+        android.graphics.drawable.Drawable dEnd = getDrawable(R.drawable.ic_fl_down);
+        if (dEnd != null) {
+            dEnd = dEnd.mutate();
+            dEnd.setBounds(0, 0, sz, sz);
+            dEnd.setTint(iconFg);
+        }
+        chip.setCompoundDrawablesRelative(dStart, null, dEnd, null);
+        chip.setCompoundDrawablePadding(ThemeHelper.dp(this, 6f));
+    }
+
     private void applySearchFilter(long elapsedMs) {
         List<FileItem> filtered = new ArrayList<>();
-        long weekAgo = System.currentTimeMillis() - 7L * 24L * 3600L * 1000L;
+        long nowMs = System.currentTimeMillis();
+        long dayAgo = nowMs - 24L * 3600L * 1000L;
+        long weekAgo = nowMs - 7L * 24L * 3600L * 1000L;
+        long monthAgo = nowMs - 30L * 24L * 3600L * 1000L;
+        long minSizeBytes = 0L;
+        if (searchSizeFilterMode == 1) minSizeBytes = 10L * 1024L * 1024L;
+        else if (searchSizeFilterMode == 2) minSizeBytes = 50L * 1024L * 1024L;
+        else if (searchSizeFilterMode == 3) minSizeBytes = 100L * 1024L * 1024L;
+
         for (FileItem item : allSearchResults) {
+            if (item == null) continue;
+            if (searchDateFilterMode == 1 && item.lastModified < dayAgo) continue;
+            if (searchDateFilterMode == 2 && item.lastModified < weekAgo) continue;
+            if (searchDateFilterMode == 3 && item.lastModified < monthAgo) continue;
+            if (minSizeBytes > 0L && (item.isDirectory || item.size < minSizeBytes)) continue;
+
             if (activeSearchFilter == 0) {
                 filtered.add(item);
             } else if (activeSearchFilter == 1) {
@@ -1085,7 +1695,7 @@ public class MainActivity extends BaseFileyActivity
             } else if (activeSearchFilter == 3) {
                 if (item.isAudio()) filtered.add(item);
             } else if (activeSearchFilter == 4) {
-                String n = item.name.toLowerCase(Locale.ROOT);
+                String n = item.name != null ? item.name.toLowerCase(Locale.ROOT) : "";
                 if (n.endsWith(".pdf") || n.endsWith(".doc") || n.endsWith(".docx")
                         || n.endsWith(".xls") || n.endsWith(".xlsx") || n.endsWith(".ppt")
                         || n.endsWith(".pptx") || n.endsWith(".txt")) {
@@ -1113,12 +1723,12 @@ public class MainActivity extends BaseFileyActivity
         tv.setText(text);
         tv.setTextSize(13f);
         if (active) {
-            int accent = AccentPalette.getAccentColor(this);
-            ThemeHelper.tintAccentPill(tv, accent, this);
-            tv.setTextColor(accent);
+            int softBg = AccentPalette.getSoftBg(this);
+            tv.setBackground(ThemeHelper.rippleRounded(this, softBg, 11f));
+            tv.setTextColor(ThemeHelper.contrastColorFor(softBg));
             tv.setTypeface(null, Typeface.BOLD);
         } else {
-            tv.setBackgroundResource(R.drawable.bg_flagship_btn_tonal);
+            tv.setBackgroundResource(R.drawable.bg_fy_chip_outlined_14);
             tv.setTextColor(getColor(R.color.text_primary));
         }
         int ph = ThemeHelper.dp(this, 14f);
@@ -1210,13 +1820,13 @@ public class MainActivity extends BaseFileyActivity
             prevPane.animate().cancel();
             prevPane.setTranslationX(0f);
             prevPane.animate()
-                    .translationX(-pw * 0.20f)
-                    .setDuration(185L)
+                    .translationX(-pw * 0.10f)
+                    .setDuration(135L)
                     .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                     .withLayer()
                     .start();
         }
-        MotionSpec.slideInOpaqueFromRight(targetPane, 185L, () -> {
+        MotionSpec.slideInOpaqueFromRight(targetPane, 135L, () -> {
             if (prevPane != null && prevPane != currentActivePane) {
                 prevPane.animate().cancel();
                 prevPane.setVisibility(View.GONE);
@@ -1226,10 +1836,60 @@ public class MainActivity extends BaseFileyActivity
         });
     }
 
+    private void popInWindowPane(View targetPane) {
+        if (inWindowHost == null || targetPane == null) return;
+        final View outgoingPane = (inWindowHost.getVisibility() == View.VISIBLE
+                && currentActivePane != null
+                && currentActivePane != targetPane
+                && currentActivePane.getVisibility() == View.VISIBLE)
+                ? currentActivePane : null;
+        notifyInactivePaneControllers(targetPane);
+        hideInactivePaneViews(targetPane, outgoingPane);
+        prepareInWindowHostVisible();
+        currentActivePane = targetPane;
+
+        targetPane.animate().cancel();
+        targetPane.setAlpha(1f);
+        targetPane.setScaleX(1f);
+        targetPane.setScaleY(1f);
+        targetPane.setTranslationY(0f);
+        targetPane.setVisibility(View.VISIBLE);
+
+        if (outgoingPane != null && !MotionSpec.isReducedMotion(this)) {
+            float pw = targetPane.getWidth() > 0 ? targetPane.getWidth() : getResources().getDisplayMetrics().widthPixels;
+            outgoingPane.bringToFront();
+            targetPane.setTranslationX(-pw * 0.10f);
+            targetPane.animate()
+                    .translationX(0f)
+                    .setDuration(125L)
+                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                    .withLayer()
+                    .setListener(null)
+                    .start();
+            MotionSpec.slideOutOpaqueToRight(outgoingPane, 125L, () -> {
+                if (outgoingPane != currentActivePane) {
+                    outgoingPane.animate().cancel();
+                    outgoingPane.setVisibility(View.GONE);
+                    outgoingPane.setTranslationX(0f);
+                    outgoingPane.setAlpha(1f);
+                }
+            });
+        } else {
+            targetPane.setTranslationX(0f);
+            if (outgoingPane != null) {
+                outgoingPane.animate().cancel();
+                outgoingPane.setVisibility(View.GONE);
+                outgoingPane.setTranslationX(0f);
+                outgoingPane.setAlpha(1f);
+            }
+        }
+    }
+
     private void ensureFolderPane() {
         if (folderPane == null && inWindowHost != null) {
             folderPane = new FolderPaneController(this, inWindowHost, this::exitFolderPane);
             folderPane.setOnDataMutated(this::markDataMutatedKeepCleanCache);
+            folderPane.getView().setVisibility(View.GONE);
             inWindowHost.addView(folderPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
@@ -1248,11 +1908,14 @@ public class MainActivity extends BaseFileyActivity
         if (destPickerPane != null) destPickerPane.getView().setVisibility(View.GONE);
     }
 
-    private void showFolderPaneShell() {
+    private void prepareFolderPaneShell() {
         if (inWindowHost == null) return;
         folderReturnTab = (activeTab == TAB_STORAGE) ? TAB_STORAGE : TAB_HOME;
         activeTab = TAB_FOLDER;
         ensureFolderPane();
+    }
+
+    private void revealFolderPaneShell() {
         if (folderPane != null) {
             showInWindowPane(folderPane.getView());
         }
@@ -1265,11 +1928,12 @@ public class MainActivity extends BaseFileyActivity
         if (appsPane == null) {
             appsPane = new AppsPaneController(this, inWindowHost, this::exitAppsPane);
             appsPane.setOnDataMutated(this::markDataMutated);
+            appsPane.getView().setVisibility(View.GONE);
             inWindowHost.addView(appsPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        showInWindowPane(appsPane.getView());
         appsPane.onShow();
+        showInWindowPane(appsPane.getView());
     }
 
     private void exitAppsPane() {
@@ -1277,7 +1941,7 @@ public class MainActivity extends BaseFileyActivity
         appsReturnTab = TAB_HOME;
         if (backTarget == TAB_STORAGE) {
             if (appsPane != null) appsPane.onHide();
-            openInWindowTab(TAB_STORAGE);
+            openInWindowTab(TAB_STORAGE, true);
         } else {
             if (appsPane != null) appsPane.onHide();
             closeInWindowTab();
@@ -1291,11 +1955,12 @@ public class MainActivity extends BaseFileyActivity
         if (trashPane == null) {
             trashPane = new TrashPaneController(this, inWindowHost, this::exitTrashPane);
             trashPane.setOnDataMutated(this::markDataMutated);
+            trashPane.getView().setVisibility(View.GONE);
             inWindowHost.addView(trashPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        showInWindowPane(trashPane.getView());
         trashPane.onShow();
+        showInWindowPane(trashPane.getView());
     }
 
     private void exitTrashPane() {
@@ -1303,9 +1968,9 @@ public class MainActivity extends BaseFileyActivity
         int backTarget = trashReturnTab;
         trashReturnTab = TAB_HOME;
         if (backTarget == TAB_CLEAN) {
-            openInWindowTab(TAB_CLEAN);
+            openInWindowTab(TAB_CLEAN, true);
         } else if (backTarget == TAB_SETTINGS) {
-            openSettingsInWindow();
+            openSettingsInWindow(true);
         } else {
             closeInWindowTab();
         }
@@ -1318,22 +1983,27 @@ public class MainActivity extends BaseFileyActivity
         if (cleanReviewPane == null) {
             cleanReviewPane = new CleanReviewPaneController(this, inWindowHost, this::exitCleanReviewPane);
             cleanReviewPane.setOnDataMutated(this::markDataMutatedKeepCleanCache);
+            cleanReviewPane.getView().setVisibility(View.GONE);
             inWindowHost.addView(cleanReviewPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        showInWindowPane(cleanReviewPane.getView());
         cleanReviewPane.open(type, title);
+        showInWindowPane(cleanReviewPane.getView());
     }
 
     private void exitCleanReviewPane() {
         if (cleanReviewPane != null) cleanReviewPane.onHide();
         int backTarget = cleanReviewReturnTab;
         cleanReviewReturnTab = TAB_CLEAN;
-        if (backTarget == TAB_STORAGE) openInWindowTab(TAB_STORAGE);
-        else openInWindowTab(TAB_CLEAN);
+        if (backTarget == TAB_STORAGE) openInWindowTab(TAB_STORAGE, true);
+        else openInWindowTab(TAB_CLEAN, true);
     }
 
     private void openSettingsInWindow() {
+        openSettingsInWindow(false);
+    }
+
+    private void openSettingsInWindow(boolean isBack) {
         if (inWindowHost == null) return;
         activeTab = TAB_SETTINGS;
         if (settingsPane == null) {
@@ -1342,11 +2012,13 @@ public class MainActivity extends BaseFileyActivity
                     this::closeInWindowTab,
                     () -> openAppearanceInWindow(TAB_SETTINGS),
                     () -> openTrashInWindow(TAB_SETTINGS));
+            settingsPane.getView().setVisibility(View.GONE);
             inWindowHost.addView(settingsPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        showInWindowPane(settingsPane.getView());
         settingsPane.onShow();
+        if (isBack) popInWindowPane(settingsPane.getView());
+        else showInWindowPane(settingsPane.getView());
     }
 
     private void openAppearanceInWindow(int returnTab) {
@@ -1355,18 +2027,19 @@ public class MainActivity extends BaseFileyActivity
         activeTab = TAB_APPEARANCE;
         if (appearancePane == null) {
             appearancePane = new AppearancePaneController(this, inWindowHost, this::exitAppearancePane);
+            appearancePane.getView().setVisibility(View.GONE);
             inWindowHost.addView(appearancePane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        showInWindowPane(appearancePane.getView());
         appearancePane.onShow();
+        showInWindowPane(appearancePane.getView());
     }
 
     private void exitAppearancePane() {
         if (appearancePane != null) appearancePane.onHide();
         int backTarget = appearanceReturnTab;
         appearanceReturnTab = TAB_HOME;
-        if (backTarget == TAB_SETTINGS) openSettingsInWindow();
+        if (backTarget == TAB_SETTINGS) openSettingsInWindow(true);
         else closeInWindowTab();
     }
 
@@ -1378,11 +2051,12 @@ public class MainActivity extends BaseFileyActivity
         if (destPickerPane == null) {
             destPickerPane = new DestinationPickerPaneController(this, inWindowHost, this::exitDestinationPickerPane);
             destPickerPane.setOnDataMutated(this::markDataMutated);
+            destPickerPane.getView().setVisibility(View.GONE);
             inWindowHost.addView(destPickerPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
-        showInWindowPane(destPickerPane.getView());
         destPickerPane.open(paths, isMove, totalBytes);
+        showInWindowPane(destPickerPane.getView());
     }
 
     private void exitDestinationPickerPane() {
@@ -1390,17 +2064,12 @@ public class MainActivity extends BaseFileyActivity
         destPickerReturnTab = TAB_HOME;
         if (backTarget == TAB_FOLDER && folderPane != null) {
             activeTab = TAB_FOLDER;
-            hideAllInWindowPanes();
-            prepareInWindowHostVisible();
-            currentActivePane = folderPane.getView();
-            folderPane.getView().setVisibility(View.VISIBLE);
-            folderPane.getView().setTranslationX(0f);
-            folderPane.getView().setAlpha(1f);
             folderPane.refreshActiveList();
+            popInWindowPane(folderPane.getView());
         } else if (backTarget == TAB_CLEAN) {
-            openInWindowTab(TAB_CLEAN);
+            openInWindowTab(TAB_CLEAN, true);
         } else if (backTarget == TAB_STORAGE) {
-            openInWindowTab(TAB_STORAGE);
+            openInWindowTab(TAB_STORAGE, true);
         } else {
             closeInWindowTab();
         }
@@ -1411,25 +2080,31 @@ public class MainActivity extends BaseFileyActivity
         int backTarget = folderReturnTab;
         folderReturnTab = TAB_HOME;
         if (backTarget == TAB_STORAGE) {
-            openInWindowTab(TAB_STORAGE);
+            openInWindowTab(TAB_STORAGE, true);
         } else {
             closeInWindowTab();
         }
     }
 
     private void openCategory(String category, String title) {
-        showFolderPaneShell();
+        if (imageOverlay != null && imageOverlay.isShowing()) {
+            imageOverlay.closeImmediate();
+        }
+        prepareFolderPaneShell();
         if (folderPane != null) folderPane.openCategory(category, title);
+        revealFolderPaneShell();
     }
 
     private void openFavoritesInWindow(String title) {
-        showFolderPaneShell();
+        prepareFolderPaneShell();
         if (folderPane != null) folderPane.openFavorites(title);
+        revealFolderPaneShell();
     }
 
     private void openFolder(String path, String title) {
-        showFolderPaneShell();
+        prepareFolderPaneShell();
         if (folderPane != null) folderPane.openFolder(path, title);
+        revealFolderPaneShell();
     }
 
     private void showKeyboard(View v) {
@@ -1447,6 +2122,10 @@ public class MainActivity extends BaseFileyActivity
     }
 
     private void openInWindowTab(int tab) {
+        openInWindowTab(tab, false);
+    }
+
+    private void openInWindowTab(int tab, boolean isBack) {
         if (inWindowHost == null) return;
         if (tab == TAB_HOME) {
             closeInWindowTab();
@@ -1459,33 +2138,37 @@ public class MainActivity extends BaseFileyActivity
                         this,
                         inWindowHost,
                         this::closeInWindowTab,
-                        () -> openInWindowTab(TAB_STORAGE)
+                        () -> openInWindowTab(TAB_STORAGE, false)
                 );
                 cleanPane.setOnOpenTrash(() -> openTrashInWindow(TAB_CLEAN));
                 cleanPane.setOnOpenReview((type, title) -> openCleanReviewInWindow(type, title, TAB_CLEAN));
                 cleanPane.setOnDataMutated(this::markDataMutated);
+                cleanPane.getView().setVisibility(View.GONE);
                 inWindowHost.addView(cleanPane.getView(), new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
             cleanDirty = false;
-            showInWindowPane(cleanPane.getView());
             cleanPane.onShow();
+            if (isBack) popInWindowPane(cleanPane.getView());
+            else showInWindowPane(cleanPane.getView());
         } else if (tab == TAB_STORAGE) {
             if (storagePane == null) {
                 storagePane = new StoragePaneController(
                         this,
                         inWindowHost,
-                        () -> openInWindowTab(TAB_CLEAN),
-                        () -> openInWindowTab(TAB_CLEAN),
+                        () -> openInWindowTab(TAB_CLEAN, true),
+                        () -> openInWindowTab(TAB_CLEAN, true),
                         this::openCategory
                 );
                 storagePane.setOnOpenApps(() -> openAppsInWindow(TAB_STORAGE));
                 storagePane.setOnOpenReview((type, title) -> openCleanReviewInWindow(type, title, TAB_STORAGE));
+                storagePane.getView().setVisibility(View.GONE);
                 inWindowHost.addView(storagePane.getView(), new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
-            showInWindowPane(storagePane.getView());
             storagePane.onShow();
+            if (isBack) popInWindowPane(storagePane.getView());
+            else showInWindowPane(storagePane.getView());
         }
     }
 
@@ -1493,7 +2176,7 @@ public class MainActivity extends BaseFileyActivity
         activeTab = TAB_HOME;
         currentActivePane = null;
         if (inWindowHost != null && inWindowHost.getVisibility() == View.VISIBLE) {
-            MotionSpec.slideOutOpaqueToRight(inWindowHost, 160L, () -> {
+            MotionSpec.slideOutOpaqueToRight(inWindowHost, 125L, () -> {
                 if (activeTab == TAB_HOME) {
                     hideAllInWindowPanes();
                     inWindowHost.setVisibility(View.GONE);
@@ -1572,14 +2255,15 @@ public class MainActivity extends BaseFileyActivity
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
         imageOverlayHost.setVisibility(View.VISIBLE);
+        v.setTranslationY(0f);
         v.bringToFront();
         v.requestApplyInsets();
-        MotionSpec.slideInOpaqueFromBottom(v, 0f, 180L);
+        MotionSpec.fadeScaleInOverlay(v, 115L);
     }
 
     private void hideViewerOverlayView(View v) {
         if (v == null) return;
-        MotionSpec.slideOutOpaqueToBottom(v, 0f, 150L, () -> {
+        MotionSpec.fadeScaleOutOverlay(v, 95L, () -> {
             v.setScaleX(1f);
             v.setScaleY(1f);
             if (imageOverlayHost != null && !isAnyViewerOverlayShowing()) {
@@ -1599,8 +2283,8 @@ public class MainActivity extends BaseFileyActivity
             });
             pdfOverlay.setOnDataMutated(this::onOverlayDataMutated);
         }
-        showViewerOverlayView(pdfOverlay.getView());
         pdfOverlay.show(path);
+        showViewerOverlayView(pdfOverlay.getView());
     }
 
     @Override
@@ -1667,15 +2351,29 @@ public class MainActivity extends BaseFileyActivity
     }
 
 
+    private boolean lastMiniAudioVisible = false;
+    private String lastMiniAudioPath = null;
+
     private void updateAudioMiniPlayer(boolean active, String title, String subtitle, Bitmap artwork,
                                        boolean playing, boolean hasNext, int posMs, int durMs) {
         if (audioMiniPlayer == null) return;
         if (!active) {
             MotionSpec.slideOutOpaqueToBottom(audioMiniPlayer, 72f, 170L, null);
+            if (lastMiniAudioVisible) {
+                lastMiniAudioVisible = false;
+                lastMiniAudioPath = null;
+                if (folderPane != null) folderPane.syncAudioMiniPlayerState(false);
+            }
             return;
         }
         if (audioMiniPlayer.getVisibility() != View.VISIBLE) {
             MotionSpec.slideInOpaqueFromBottom(audioMiniPlayer, 72f, 220L);
+        }
+        String curAudioPath = MediaPlayerSession.getActivePath();
+        if (!lastMiniAudioVisible || (curAudioPath != null && !curAudioPath.equals(lastMiniAudioPath))) {
+            lastMiniAudioVisible = true;
+            lastMiniAudioPath = curAudioPath;
+            if (folderPane != null) folderPane.syncAudioMiniPlayerState(true);
         }
         int accent = AccentPalette.getAccentColor(this);
         if (btnMiniPlayWrap != null && btnMiniPlayWrap.getBackground() != null) {
@@ -1684,11 +2382,17 @@ public class MainActivity extends BaseFileyActivity
         if (tvMiniTitle != null) tvMiniTitle.setText(title != null && !title.isEmpty() ? title : "Audio");
         if (tvMiniSub != null) tvMiniSub.setText(subtitle != null && !subtitle.isEmpty() ? subtitle : (playing ? "Playing" : "Paused"));
         if (btnMiniPlay != null) {
-            btnMiniPlay.setImageResource(playing ? R.drawable.ic_kosh_pause : R.drawable.ic_kosh_play);
+            btnMiniPlay.setImageResource(playing ? R.drawable.ic_fl_pause : R.drawable.ic_fl_play);
+            if (miniEqView != null) miniEqView.setPlaying(playing);
         }
         if (btnMiniNext != null) {
             btnMiniNext.setAlpha(hasNext ? 1f : 0.35f);
             btnMiniNext.setEnabled(hasNext);
+        }
+        if (miniWavyProgress != null) {
+            miniWavyProgress.setColors(AccentPalette.getHeroGaugeAccent(this), AccentPalette.getHeroTrack(this));
+            miniWavyProgress.setWaveActive(playing);
+            miniWavyProgress.setProgress(durMs > 0 ? Math.max(0f, Math.min(1f, (float) posMs / (float) durMs)) : 0f);
         }
         if (miniProgressTrack != null && miniProgressFill != null) {
             miniProgressFill.setBackgroundColor(accent);
@@ -1725,7 +2429,7 @@ public class MainActivity extends BaseFileyActivity
                     ivMiniArt.setLayoutParams(lp);
                 }
                 ivMiniArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                ivMiniArt.setImageResource(R.drawable.ic_kosh_music);
+                ivMiniArt.setImageResource(R.drawable.ic_fl_music);
                 ivMiniArt.setImageTintList(android.content.res.ColorStateList.valueOf(accent));
             }
         }

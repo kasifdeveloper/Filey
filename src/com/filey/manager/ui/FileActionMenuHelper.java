@@ -153,7 +153,7 @@ public final class FileActionMenuHelper {
         int neutral = activity.getColor(R.color.text_secondary);
         int textPrimary = activity.getColor(R.color.text_primary);
         int brass = activity.getColor(R.color.kosh_brass);
-        int danger = activity.getColor(R.color.kosh_brick);
+        int danger = AccentPalette.getAccentColor(activity);
 
         LinearLayout content = buildHeader(activity, item);
         ScrollView scroll = new ScrollView(activity);
@@ -169,22 +169,22 @@ public final class FileActionMenuHelper {
 
         List<ActionEntry> primary = new ArrayList<>();
         if (cb != null) {
-            primary.add(new ActionEntry(R.drawable.ic_kosh_check, "Select", accent, textPrimary, false, () -> {
+            primary.add(new ActionEntry(R.drawable.ic_fl_check, "Select", accent, textPrimary, false, () -> {
                 sheet.dismiss();
                 cb.onSelect(item);
             }));
         }
-        primary.add(new ActionEntry(R.drawable.ic_kosh_share, activity.getString(R.string.action_share), neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_share, activity.getString(R.string.action_share), neutral, textPrimary, false, () -> {
             sheet.dismiss();
             FileOps.shareFiles(activity, Collections.singletonList(item.path));
         }));
         if (!item.isDirectory) {
-            primary.add(new ActionEntry(R.drawable.ic_kosh_external, "Open with", neutral, textPrimary, false, () -> {
+            primary.add(new ActionEntry(R.drawable.ic_lu_external_link, "Open with", neutral, textPrimary, false, () -> {
                 sheet.dismiss();
                 openWithExternal(activity, item);
             }));
         }
-        primary.add(new ActionEntry(R.drawable.ic_kosh_rename, activity.getString(R.string.action_rename), neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_edit, activity.getString(R.string.action_rename), neutral, textPrimary, false, () -> {
             sheet.dismiss();
             if (cb != null) {
                 cb.onRename(item);
@@ -195,19 +195,19 @@ public final class FileActionMenuHelper {
                 });
             }
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_move, "Move to", neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_move, "Move", neutral, textPrimary, false, () -> {
             sheet.dismiss();
             FileClipboard.set(Collections.singletonList(item.path), FileClipboard.MODE_MOVE);
             if (cb != null) cb.onClipboardSet(FileClipboard.MODE_MOVE, item);
             else Toast.makeText(activity, "Ready to move — open destination folder", Toast.LENGTH_SHORT).show();
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_copy, "Copy to", neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_copy, "Copy", neutral, textPrimary, false, () -> {
             sheet.dismiss();
             FileClipboard.set(Collections.singletonList(item.path), FileClipboard.MODE_COPY);
             if (cb != null) cb.onClipboardSet(FileClipboard.MODE_COPY, item);
             else Toast.makeText(activity, "Copied to clipboard — open destination folder", Toast.LENGTH_SHORT).show();
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_star,
+        primary.add(new ActionEntry(R.drawable.ic_fl_star,
                 isFav ? "Unstar" : "Star", brass, textPrimary, false, () -> {
                     sheet.dismiss();
                     IO.execute(() -> {
@@ -219,24 +219,24 @@ public final class FileActionMenuHelper {
                     });
                 }));
         if (cb != null) {
-            primary.add(new ActionEntry(R.drawable.ic_kosh_archive, activity.getString(R.string.action_compress), neutral, textPrimary, false, () -> {
+            primary.add(new ActionEntry(R.drawable.ic_fl_zip, activity.getString(R.string.action_compress), neutral, textPrimary, false, () -> {
                 sheet.dismiss();
                 cb.onCompress(item);
             }));
         }
         if (item.isDirectory && cb != null) {
-            primary.add(new ActionEntry(R.drawable.ic_kosh_pin, "Pin shortcut", accent, textPrimary, false, () -> {
+            primary.add(new ActionEntry(R.drawable.ic_fl_star, "Shortcut", accent, textPrimary, false, () -> {
                 sheet.dismiss();
                 cb.onPinShortcut(item);
             }));
         }
         if (!item.isDirectory) {
-            primary.add(new ActionEntry(R.drawable.ic_kosh_shield, "Safe folder", accent, textPrimary, false, () -> {
+            primary.add(new ActionEntry(R.drawable.ic_fl_shield, "Safe folder", accent, textPrimary, false, () -> {
                 sheet.dismiss();
                 moveToSafeFolder(activity, item, onChanged);
             }));
         }
-        primary.add(new ActionEntry(R.drawable.ic_kosh_info, "File info", neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_info, "Info", neutral, textPrimary, false, () -> {
             sheet.dismiss();
             DetailsSheetHelper.show(activity, item, onChanged, onRenamed);
         }));
@@ -245,11 +245,11 @@ public final class FileActionMenuHelper {
         addDivider(activity, actionsBox);
 
         List<ActionEntry> dangerRow = new ArrayList<>();
-        dangerRow.add(new ActionEntry(R.drawable.ic_kosh_trash, "Move to Trash", danger, danger, true, () -> {
+        dangerRow.add(new ActionEntry(R.drawable.ic_fl_trash, "Trash", danger, danger, true, () -> {
             sheet.dismiss();
             confirmMoveToTrash(activity, item, onChanged);
         }));
-        dangerRow.add(new ActionEntry(R.drawable.ic_kosh_x, "Delete forever", danger, danger, true, () -> {
+        dangerRow.add(new ActionEntry(R.drawable.ic_fl_trash, "Delete", danger, danger, true, () -> {
             sheet.dismiss();
             confirmDeleteForever(activity, item, onChanged);
         }));
@@ -291,7 +291,7 @@ public final class FileActionMenuHelper {
         int accent = AccentPalette.getAccentColor(activity);
         int neutral = activity.getColor(R.color.text_secondary);
         int textPrimary = activity.getColor(R.color.text_primary);
-        int danger = activity.getColor(R.color.kosh_brick);
+        int danger = AccentPalette.getAccentColor(activity);
 
         LinearLayout content = buildHeader(activity, item);
         ScrollView scroll = new ScrollView(activity);
@@ -316,42 +316,42 @@ public final class FileActionMenuHelper {
             }
         }
         if (isImage) {
-            primary.add(new ActionEntry(R.drawable.ic_kosh_image, "Use as", accent, textPrimary, false, () -> {
+            primary.add(new ActionEntry(R.drawable.ic_fl_image, "Use as", accent, textPrimary, false, () -> {
                 sheet.dismiss();
                 useImageAs(activity, item);
             }));
         }
-        primary.add(new ActionEntry(R.drawable.ic_kosh_external, "Open with", neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_lu_external_link, "Open with", neutral, textPrimary, false, () -> {
             sheet.dismiss();
             openWithExternal(activity, item);
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_rename, activity.getString(R.string.action_rename), neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_edit, activity.getString(R.string.action_rename), neutral, textPrimary, false, () -> {
             sheet.dismiss();
             FileRenameHelper.showRenameDialog(activity, item, (oldFile, newFile) -> {
                 if (onRenamed != null) onRenamed.onRenamed(oldFile, newFile);
                 else if (onRemovedOrChanged != null) onRemovedOrChanged.run();
             });
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_move, "Move to", neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_move, "Move", neutral, textPrimary, false, () -> {
             sheet.dismiss();
             FileClipboard.set(Collections.singletonList(item.path), FileClipboard.MODE_MOVE);
             Toast.makeText(activity, "Ready to move — open destination folder and tap Move here", Toast.LENGTH_SHORT).show();
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_copy, "Copy to", neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_copy, "Copy", neutral, textPrimary, false, () -> {
             sheet.dismiss();
             FileClipboard.set(Collections.singletonList(item.path), FileClipboard.MODE_COPY);
             Toast.makeText(activity, "Copied to clipboard — open destination folder and tap Copy here", Toast.LENGTH_SHORT).show();
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_shield, "Safe folder", accent, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_shield, "Safe folder", accent, textPrimary, false, () -> {
             sheet.dismiss();
             moveToSafeFolder(activity, item, onRemovedOrChanged);
         }));
-        primary.add(new ActionEntry(R.drawable.ic_kosh_info, "File info", neutral, textPrimary, false, () -> {
+        primary.add(new ActionEntry(R.drawable.ic_fl_info, "Info", neutral, textPrimary, false, () -> {
             sheet.dismiss();
             DetailsSheetHelper.show(activity, item, onRemovedOrChanged, onRenamed);
         }));
         if (!isImage && item.path != null && item.path.toLowerCase().endsWith(".pdf")) {
-            primary.add(new ActionEntry(R.drawable.ic_kosh_file, "Print", neutral, textPrimary, false, () -> {
+            primary.add(new ActionEntry(R.drawable.ic_fl_doc, "Print", neutral, textPrimary, false, () -> {
                 sheet.dismiss();
                 printPdfFile(activity, item);
             }));
@@ -361,11 +361,11 @@ public final class FileActionMenuHelper {
         addDivider(activity, actionsBox);
 
         List<ActionEntry> dangerRow = new ArrayList<>();
-        dangerRow.add(new ActionEntry(R.drawable.ic_kosh_trash, "Move to Trash", danger, danger, true, () -> {
+        dangerRow.add(new ActionEntry(R.drawable.ic_fl_trash, "Trash", danger, danger, true, () -> {
             sheet.dismiss();
             confirmMoveToTrash(activity, item, onRemovedOrChanged);
         }));
-        dangerRow.add(new ActionEntry(R.drawable.ic_kosh_x, "Delete forever", danger, danger, true, () -> {
+        dangerRow.add(new ActionEntry(R.drawable.ic_fl_trash, "Delete", danger, danger, true, () -> {
             sheet.dismiss();
             confirmDeleteForever(activity, item, onRemovedOrChanged);
         }));
@@ -389,22 +389,28 @@ public final class FileActionMenuHelper {
         if (activity == null) return;
         int neutral = activity.getColor(R.color.text_secondary);
         int textPrimary = activity.getColor(R.color.text_primary);
-        int dangerColor = activity.getColor(R.color.kosh_brick);
+        int dangerColor = AccentPalette.getAccentColor(activity);
         int accent = AccentPalette.getAccentColor(activity);
 
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
 
-        // Compact header with optional icon/badge + title + subtitle
+        // HTML M3 Expressive tonal header card (24dp radius, #1F2928)
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(ThemeHelper.dp(activity, 4), 0, ThemeHelper.dp(activity, 4), ThemeHelper.dp(activity, 10));
+        GradientDrawable headerBg = new GradientDrawable();
+        headerBg.setColor(activity.getColor(R.color.fy_pill));
+        headerBg.setCornerRadius(ThemeHelper.dp(activity, 24));
+        header.setBackground(headerBg);
+        int hPadH = ThemeHelper.dp(activity, 14);
+        int hPadV = ThemeHelper.dp(activity, 12);
+        header.setPadding(hPadH, hPadV, hPadH, hPadV);
 
         if (customIcon != null) {
             ImageView iv = new ImageView(activity);
             iv.setImageDrawable(customIcon);
-            final int radius = ThemeHelper.dp(activity, 11);
+            final int radius = ThemeHelper.dp(activity, 14);
             iv.setClipToOutline(true);
             iv.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
@@ -413,21 +419,23 @@ public final class FileActionMenuHelper {
                 }
             });
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                    ThemeHelper.dp(activity, 38), ThemeHelper.dp(activity, 38));
-            ilp.rightMargin = ThemeHelper.dp(activity, 11);
+                    ThemeHelper.dp(activity, 46), ThemeHelper.dp(activity, 46));
+            ilp.rightMargin = ThemeHelper.dp(activity, 14);
             header.addView(iv, ilp);
         } else if (iconRes != 0) {
             FrameLayout badge = new FrameLayout(activity);
-            badge.setBackgroundResource(R.drawable.bg_flagship_icon_badge);
+            GradientDrawable bBg = new GradientDrawable();
+            bBg.setColor(AccentPalette.getHeroContainer(activity));
+            bBg.setCornerRadius(ThemeHelper.dp(activity, 16));
+            badge.setBackground(bBg);
             ImageView iv = new ImageView(activity);
             iv.setImageResource(iconRes);
-            int badgeTint = iconTint != 0 ? iconTint : accent;
-            ThemeHelper.tintBadge(badge, iv, badgeTint, activity);
+            iv.setColorFilter(activity.getColor(R.color.fy_hero_text));
             badge.addView(iv, new FrameLayout.LayoutParams(
-                    ThemeHelper.dp(activity, 18), ThemeHelper.dp(activity, 18), Gravity.CENTER));
+                    ThemeHelper.dp(activity, 22), ThemeHelper.dp(activity, 22), Gravity.CENTER));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    ThemeHelper.dp(activity, 36), ThemeHelper.dp(activity, 36));
-            blp.rightMargin = ThemeHelper.dp(activity, 11);
+                    ThemeHelper.dp(activity, 46), ThemeHelper.dp(activity, 46));
+            blp.rightMargin = ThemeHelper.dp(activity, 14);
             header.addView(badge, blp);
         }
 
@@ -436,8 +444,8 @@ public final class FileActionMenuHelper {
         TextView tvTitle = new TextView(activity);
         tvTitle.setText(title != null ? title : "");
         tvTitle.setTextColor(textPrimary);
-        tvTitle.setTextSize(15f);
-        tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTitle.setTextSize(16f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tvTitle.setMaxLines(1);
         tvTitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         titles.addView(tvTitle);
@@ -446,15 +454,17 @@ public final class FileActionMenuHelper {
             TextView tvSub = new TextView(activity);
             tvSub.setText(subtitle);
             tvSub.setTextColor(neutral);
-            tvSub.setTextSize(11.5f);
+            tvSub.setTextSize(12.5f);
             tvSub.setMaxLines(1);
             tvSub.setEllipsize(TextUtils.TruncateAt.END);
-            tvSub.setPadding(0, ThemeHelper.dp(activity, 2), 0, 0);
+            tvSub.setPadding(0, ThemeHelper.dp(activity, 3), 0, 0);
             titles.addView(tvSub);
         }
         header.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(header);
-        addDivider(activity, content);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = ThemeHelper.dp(activity, 14);
+        content.addView(header, hlp);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -471,7 +481,7 @@ public final class FileActionMenuHelper {
             List<ActionEntry> entries = new ArrayList<>();
             for (SheetAction sa : primaryActions) {
                 if (sa == null) continue;
-                int tint = sa.iconTint != 0 ? sa.iconTint : (sa.danger ? dangerColor : neutral);
+                int tint = sa.iconTint != 0 ? sa.iconTint : (sa.danger ? dangerColor : accent);
                 int labelColor = sa.danger ? dangerColor : textPrimary;
                 entries.add(new ActionEntry(sa.iconRes, sa.label, tint, labelColor, sa.danger, () -> {
                     sheet.dismiss();
@@ -500,22 +510,89 @@ public final class FileActionMenuHelper {
         sheet.show();
     }
 
+    private static boolean isDualToneIcon(int resId) {
+        return resId == R.drawable.ic_fl_folder
+                || resId == R.drawable.ic_fl_image
+                || resId == R.drawable.ic_fl_video
+                || resId == R.drawable.ic_fl_music
+                || resId == R.drawable.ic_fl_doc
+                || resId == R.drawable.ic_fl_download
+                || resId == R.drawable.ic_fl_apps
+                || resId == R.drawable.ic_fl_clean
+                || resId == R.drawable.ic_fl_phone
+                || resId == R.drawable.ic_fl_trash
+                || resId == R.drawable.ic_fl_shield
+                || resId == R.drawable.ic_fl_lock
+                || resId == R.drawable.ic_fl_gear
+                || resId == R.drawable.ic_fl_palette
+                || resId == R.drawable.ic_fl_home;
+    }
+
+    private static int pickItemHeaderIcon(FileItem item) {
+        if (item == null) return R.drawable.ic_fl_doc;
+        if (item.isDirectory) return R.drawable.ic_fl_folder;
+        String mime = item.mimeType != null ? item.mimeType.toLowerCase() : "";
+        String name = item.name != null ? item.name.toLowerCase() : "";
+        if (mime.startsWith("image/") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") || name.endsWith(".webp")) {
+            return R.drawable.ic_fl_image;
+        }
+        if (mime.startsWith("video/") || name.endsWith(".mp4") || name.endsWith(".mkv") || name.endsWith(".webm")) {
+            return R.drawable.ic_fl_video;
+        }
+        if (mime.startsWith("audio/") || name.endsWith(".mp3") || name.endsWith(".flac") || name.endsWith(".wav") || name.endsWith(".m4a")) {
+            return R.drawable.ic_fl_music;
+        }
+        if (name.endsWith(".apk") || name.endsWith(".apks") || name.endsWith(".xapk")) {
+            return R.drawable.ic_fl_apps;
+        }
+        if (name.endsWith(".zip") || name.endsWith(".rar") || name.endsWith(".7z") || name.endsWith(".tar") || name.endsWith(".gz")) {
+            return R.drawable.ic_fl_zip;
+        }
+        return R.drawable.ic_fl_doc;
+    }
+
     private static LinearLayout buildHeader(Activity activity, FileItem item) {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout header = new LinearLayout(activity);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(ThemeHelper.dp(activity, 4), 0, ThemeHelper.dp(activity, 4), ThemeHelper.dp(activity, 10));
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable headerBg = new GradientDrawable();
+        headerBg.setColor(activity.getColor(R.color.fy_pill));
+        headerBg.setCornerRadius(ThemeHelper.dp(activity, 24));
+        header.setBackground(headerBg);
+        int padH = ThemeHelper.dp(activity, 14);
+        int padV = ThemeHelper.dp(activity, 12);
+        header.setPadding(padH, padV, padH, padV);
+
+        int headerIconRes = pickItemHeaderIcon(item);
+        FrameLayout badge = new FrameLayout(activity);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(AccentPalette.getHeroContainer(activity));
+        badgeBg.setCornerRadius(ThemeHelper.dp(activity, 16));
+        badge.setBackground(badgeBg);
+        ImageView iv = new ImageView(activity);
+        iv.setImageResource(headerIconRes);
+        iv.setColorFilter(activity.getColor(R.color.fy_hero_text));
+        badge.addView(iv, new FrameLayout.LayoutParams(
+                ThemeHelper.dp(activity, 24), ThemeHelper.dp(activity, 24), Gravity.CENTER));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ThemeHelper.dp(activity, 48), ThemeHelper.dp(activity, 48));
+        blp.rightMargin = ThemeHelper.dp(activity, 14);
+        header.addView(badge, blp);
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView tvTitle = new TextView(activity);
         tvTitle.setText(item.name);
         tvTitle.setTextColor(activity.getColor(R.color.text_primary));
-        tvTitle.setTextSize(15f);
-        tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTitle.setTextSize(16f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tvTitle.setMaxLines(1);
         tvTitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        header.addView(tvTitle);
+        textCol.addView(tvTitle);
 
         TextView tvSub = new TextView(activity);
         String meta;
@@ -526,16 +603,20 @@ public final class FileActionMenuHelper {
                 meta = "Folder";
             }
         } else {
-            meta = FormatUtils.formatSize(item.size) + " \u00B7 " + FormatUtils.formatRelativeOrShortDate(item.lastModified);
+            meta = FormatUtils.formatSize(item.size) + " · " + FormatUtils.formatRelativeOrShortDate(item.lastModified);
         }
         tvSub.setText(meta);
         tvSub.setTextColor(activity.getColor(R.color.text_secondary));
-        tvSub.setTextSize(11.5f);
-        tvSub.setPadding(0, ThemeHelper.dp(activity, 2), 0, 0);
-        header.addView(tvSub);
+        tvSub.setTextSize(12.5f);
+        tvSub.setPadding(0, ThemeHelper.dp(activity, 3), 0, 0);
+        textCol.addView(tvSub);
 
-        root.addView(header);
-        addDivider(activity, root);
+        header.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = ThemeHelper.dp(activity, 14);
+        root.addView(header, hlp);
         return root;
     }
 
@@ -545,72 +626,117 @@ public final class FileActionMenuHelper {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 1));
         lp.topMargin = ThemeHelper.dp(activity, 4);
-        lp.bottomMargin = ThemeHelper.dp(activity, 10);
+        lp.bottomMargin = ThemeHelper.dp(activity, 12);
         parent.addView(d, lp);
     }
 
     private static void renderTwoColumnGrid(Activity activity, LinearLayout parent, List<ActionEntry> entries) {
-        int gap = ThemeHelper.dp(activity, 8);
-        for (int i = 0; i < entries.size(); i += 2) {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = gap;
+        if (entries == null || entries.isEmpty()) return;
 
-            View left = buildCompactTile(activity, entries.get(i));
-            if (i + 1 < entries.size()) {
-                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ThemeHelper.dp(activity, 44), 1f);
-                llp.rightMargin = gap;
-                row.addView(left, llp);
-
-                View right = buildCompactTile(activity, entries.get(i + 1));
-                LinearLayout.LayoutParams rrlp = new LinearLayout.LayoutParams(0, ThemeHelper.dp(activity, 44), 1f);
-                row.addView(right, rrlp);
-            } else {
-                row.addView(left, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 44)));
+        // Check if this batch is destructive actions (Move to Trash / Delete forever) -> Screen 27 bottom 2-button pill row
+        boolean allDanger = true;
+        for (ActionEntry e : entries) {
+            if (!e.dangerSurface) { allDanger = false; break; }
+        }
+        if (allDanger) {
+            LinearLayout bottomRow = FyUi.row(activity);
+            int tonalBg = AccentPalette.getHeroContainer(activity);
+            int tonalFg = activity.getColor(R.color.fy_hero_text);
+            int neutralFg = activity.getColor(R.color.text_primary);
+            int neutralStroke = ThemeHelper.withAlpha(activity.getColor(R.color.text_secondary), 96);
+            for (int i = 0; i < entries.size(); i++) {
+                final ActionEntry e = entries.get(i);
+                LinearLayout btn;
+                if (i == 0) {
+                    btn = FyUi.pill(activity, e.iconRes, e.label, tonalBg, tonalFg, 52, v -> e.onClick.run());
+                } else {
+                    btn = FyUi.row(activity);
+                    btn.setGravity(Gravity.CENTER);
+                    btn.setBackground(FyUi.outlined(activity, android.graphics.Color.TRANSPARENT, neutralStroke, 1f, 26f, true));
+                    int pH = FyUi.dp(activity, 14);
+                    btn.setPadding(pH, 0, pH, 0);
+                    btn.addView(FyUi.singleLine(activity, e.label, 13f, neutralFg, true));
+                    btn.setOnClickListener(v -> e.onClick.run());
+                }
+                ThemeHelper.applyPressScale(btn);
+                bottomRow.addView(btn, FyUi.weight(activity, 52, 1f, i == 0 ? 0 : 8));
             }
-            parent.addView(row, rlp);
+            parent.addView(bottomRow, FyUi.lp(activity, -1, -2, 6));
+            return;
         }
-    }
 
-    private static View buildCompactTile(Activity activity, ActionEntry e) {
-        LinearLayout tile = new LinearLayout(activity);
-        tile.setOrientation(LinearLayout.HORIZONTAL);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        int padH = ThemeHelper.dp(activity, 12);
-        tile.setPadding(padH, 0, padH, 0);
-
-        if (e.dangerSurface) {
-            int brick = activity.getColor(R.color.kosh_brick);
-            GradientDrawable gd = new GradientDrawable();
-            gd.setColor((brick & 0x00FFFFFF) | 0x16000000);
-            gd.setCornerRadius(ThemeHelper.dp(activity, 14));
-            gd.setStroke(ThemeHelper.dp(activity, 1), (brick & 0x00FFFFFF) | 0x3A000000);
-            tile.setBackground(gd);
+        // Primary actions -> Screen 27: prioritize Share, Copy to, Move to, Star into top 4 quick-action tiles
+        List<ActionEntry> ordered = new ArrayList<>(entries.size());
+        if (entries.size() > 4) {
+            int[] quickIcons = { R.drawable.ic_fl_share, R.drawable.ic_fl_copy, R.drawable.ic_fl_move, R.drawable.ic_fl_star };
+            boolean[] used = new boolean[entries.size()];
+            for (int qi : quickIcons) {
+                for (int k = 0; k < entries.size(); k++) {
+                    if (!used[k] && entries.get(k).iconRes == qi) {
+                        ordered.add(entries.get(k));
+                        used[k] = true;
+                        break;
+                    }
+                }
+            }
+            for (int k = 0; k < entries.size(); k++) {
+                if (!used[k]) ordered.add(entries.get(k));
+            }
         } else {
-            tile.setBackgroundResource(R.drawable.bg_flagship_card);
+            ordered.addAll(entries);
         }
+        entries = ordered;
+        int quickCount = Math.min(4, entries.size());
+        LinearLayout quickRow = FyUi.row(activity);
+        int tileBg = FyUi.surface(activity);
+        int textCol = FyUi.textPrimary(activity);
+        int accentCol = FyUi.accent(activity);
+        for (int i = 0; i < quickCount; i++) {
+            final ActionEntry e = entries.get(i);
+            LinearLayout tile = FyUi.col(activity);
+            tile.setGravity(Gravity.CENTER);
+            tile.setBackground(FyUi.shape(activity, tileBg, 24f));
+            int padH = FyUi.dp(activity, 6);
+            tile.setPadding(padH, 0, padH, 0);
+            boolean isUnstar = e.iconRes == R.drawable.ic_fl_star && "Unstar".equals(e.label);
+            int iconColor = isUnstar ? activity.getColor(R.color.fy_star_gold) : textCol;
+            int labelColor = isUnstar ? activity.getColor(R.color.fy_star_gold) : textCol;
+            tile.addView(FyUi.icon(activity, e.iconRes, iconColor), FyUi.lp(activity, 22, 22, 0));
+            tile.addView(FyUi.singleLine(activity, e.label, 12f, labelColor, true), FyUi.lp(activity, -2, -2, 6));
+            ThemeHelper.applyPressScale(tile);
+            tile.setOnClickListener(v -> e.onClick.run());
+            quickRow.addView(tile, FyUi.weight(activity, 72, 1f, i == 0 ? 0 : 8));
+        }
+        parent.addView(quickRow, FyUi.lp(activity, -1, -2, 2));
 
-        ImageView iv = new ImageView(activity);
-        iv.setImageResource(e.iconRes);
-        iv.setColorFilter(e.iconTint);
-        tile.addView(iv, new LinearLayout.LayoutParams(ThemeHelper.dp(activity, 17), ThemeHelper.dp(activity, 17)));
+        // Remaining actions inside 28dp rounded grouped card with inset 1dp dividers
+        if (entries.size() > quickCount) {
+            LinearLayout group = FyUi.col(activity);
+            group.setBackground(FyUi.solid(activity, tileBg, 28f));
+            int padV = FyUi.dp(activity, 4);
+            group.setPadding(0, padV, 0, padV);
 
-        TextView tv = new TextView(activity);
-        tv.setText(e.label);
-        tv.setTextColor(e.labelColor);
-        tv.setTextSize(13f);
-        tv.setMaxLines(1);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ThemeHelper.dp(activity, 10);
-        tile.addView(tv, tlp);
+            for (int i = quickCount; i < entries.size(); i++) {
+                final ActionEntry e = entries.get(i);
+                LinearLayout row = FyUi.row(activity);
+                row.setBackground(FyUi.shape(activity, android.graphics.Color.TRANSPARENT, 20f));
+                int padH = FyUi.dp(activity, 16);
+                row.setPadding(padH, 0, padH, 0);
 
-        ThemeHelper.applyPressScale(tile);
-        tile.setOnClickListener(v -> e.onClick.run());
-        return tile;
+                int iconColor = e.iconTint != 0 ? e.iconTint : accentCol;
+                row.addView(FyUi.icon(activity, e.iconRes, iconColor), FyUi.lp(activity, 22, 22, 0));
+                TextView lbl = FyUi.singleLine(activity, e.label, 15f, textCol, true);
+                row.addView(lbl, FyUi.weight(activity, -2, 1f, 14));
+                ThemeHelper.applyPressScale(row);
+                row.setOnClickListener(v -> e.onClick.run());
+
+                group.addView(row, FyUi.lp(activity, -1, 48, 0));
+                if (i < entries.size() - 1) {
+                    group.addView(FyUi.divider(activity), FyUi.lp(activity, -1, 1, 52, 0, 16, 0));
+                }
+            }
+            parent.addView(group, FyUi.lp(activity, -1, -2, 12));
+        }
     }
 
     public static void openWithExternal(Context ctx, FileItem item) {
@@ -635,7 +761,7 @@ public final class FileActionMenuHelper {
             activity.startActivity(new Intent(activity, VaultActivity.class));
             return;
         }
-        final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_lock, false,
+        final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_lock, false,
                 "Moving to Safe folder…", false, null);
         if (sheet != null) sheet.setIndeterminate("Moving to Safe folder…", item.name);
         IO.execute(() -> {
@@ -654,12 +780,12 @@ public final class FileActionMenuHelper {
     }
 
     private static void confirmMoveToTrash(Activity activity, FileItem item, Runnable onDone) {
-        KoshDialog.confirm(activity, R.drawable.ic_kosh_trash, false,
+        KoshDialog.confirm(activity, R.drawable.ic_fl_trash, false,
                 "Move to Trash?",
                 "\"" + item.name + "\" will be kept in Trash for 30 days before permanent deletion.",
                 "Move to Trash",
                 () -> {
-                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_trash, false,
+                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_trash, false,
                             "Moving to Trash…", false, null);
                     IO.execute(() -> {
                         final List<TrashStore.TrashItem> trashed = TrashStore.get(activity)
@@ -689,12 +815,12 @@ public final class FileActionMenuHelper {
     }
 
     private static void confirmDeleteForever(Activity activity, FileItem item, Runnable onDone) {
-        KoshDialog.confirm(activity, R.drawable.ic_kosh_x, true,
+        KoshDialog.confirm(activity, R.drawable.ic_fl_trash, true,
                 "Delete permanently?",
                 "Delete \"" + item.name + "\" permanently? This cannot be undone.",
                 "Delete forever",
                 () -> {
-                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_x, true,
+                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_trash, true,
                             "Deleting…", false, null);
                     IO.execute(() -> {
                         int n = FileOps.deleteAllSmart(activity, Collections.singletonList(item.path), null,

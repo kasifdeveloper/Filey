@@ -1,189 +1,169 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg_primary"
-    android:fitsSystemWindows="true"
-    android:orientation="vertical">
+<?xml version='1.0' encoding='utf-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_fy_edge_root" android:orientation="vertical">
 
-    <!-- AppBar -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="10dp">
+    
+    <LinearLayout android:layout_width="match_parent" android:layout_height="62dp" android:background="@color/fy_card" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="12dp">
 
-        <FrameLayout
-            android:id="@+id/btn_set_back"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_kosh_icon_btn">
+        <FrameLayout android:id="@+id/btn_set_back" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_fy_top_btn_13" android:clickable="true" android:focusable="true">
 
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_arrow_l"
-                android:tint="@color/text_primary" />
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_fl_back" android:tint="@color/text_primary" />
         </FrameLayout>
 
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Settings"
-                android:textColor="@color/text_primary"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-
-        </LinearLayout>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:ellipsize="end" android:fontFamily="@font/exo2" android:maxLines="1" android:text="Settings" android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold" />
     </LinearLayout>
 
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="28dp"
-        android:scrollbars="none">
+    <com.filey.manager.ui.view.RoundedSheetContainer android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="0dp"><ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:overScrollMode="never" android:paddingStart="8dp" android:paddingTop="10dp" android:paddingEnd="8dp" android:paddingBottom="96dp" android:scrollbars="none">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
+            
+            <LinearLayout android:id="@+id/row_set_theme" android:layout_width="match_parent" android:layout_height="84dp" android:background="@drawable/bg_fy_hero_40" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="18dp" android:paddingEnd="18dp">
 
+                <FrameLayout android:id="@+id/badge_set_theme" android:layout_width="46dp" android:layout_height="46dp">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_flagship_card"
-                android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="4dp">
+                    <ImageView android:id="@+id/iv_set_theme" android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center" android:src="@drawable/ic_fl_palette" />
+                </FrameLayout>
 
-                <!-- 1. Theme -->
-                <LinearLayout android:id="@+id/row_set_theme" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_theme" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_theme" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_moon" android:tint="@color/text_secondary" />
-                    </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="Theme" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <TextView android:id="@+id/tv_set_theme_val" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:text="System" android:textColor="@color/text_secondary" android:textSize="12.5sp" />
-                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_kosh_chev_r" android:tint="@color/text_tertiary" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/exo2" android:text="Appearance" android:textColor="@color/fy_hero_text" android:textSize="16sp" android:textStyle="bold" />
+
+                    <TextView android:id="@+id/tv_set_theme_val" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/exo2" android:text="Dark · Teal · Default text size" android:textColor="@color/fy_hero_sub" android:textSize="12.5sp" />
                 </LinearLayout>
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="48dp" android:background="@color/divider" />
 
-                <!-- 2. Accent -->
-                <LinearLayout android:id="@+id/row_set_accent" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_accent" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_accent" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_palette" android:tint="@color/text_secondary" />
+                <View android:id="@+id/v_set_accent_dot" android:layout_width="16dp" android:layout_height="16dp" android:layout_marginEnd="8dp" />
+
+                <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_fl_right" android:tint="@color/fy_hero_sub" />
+            </LinearLayout>
+
+            
+            <LinearLayout android:id="@+id/row_set_accent" android:layout_width="match_parent" android:layout_height="0dp" android:visibility="gone">
+                <FrameLayout android:id="@+id/badge_set_accent" android:layout_width="1dp" android:layout_height="1dp">
+                    <ImageView android:id="@+id/iv_set_accent" android:layout_width="1dp" android:layout_height="1dp" />
+                </FrameLayout>
+            </LinearLayout>
+
+            
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginTop="18dp" android:layout_marginBottom="8dp" android:fontFamily="@font/exo2" android:text="Files" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_fy_card_28" android:orientation="vertical" android:padding="8dp">
+
+                <LinearLayout android:id="@+id/row_set_view" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_view" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_view" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_dt_grid" />
                     </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="Accent" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <View android:id="@+id/v_set_accent_dot" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginEnd="8dp" />
-                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_kosh_chev_r" android:tint="@color/text_tertiary" />
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="Default view" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <TextView android:id="@+id/tv_set_view_val" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/exo2" android:text="List" android:textColor="@color/text_secondary" android:textSize="13sp" />
+
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:src="@drawable/ic_fl_right" android:tint="@color/text_tertiary" />
                 </LinearLayout>
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="48dp" android:background="@color/divider" />
 
-                <!-- 3. Default view -->
-                <LinearLayout android:id="@+id/row_set_view" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_view" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_view" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_grid" android:tint="@color/text_secondary" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_hidden" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_hidden" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_dt_eye" />
                     </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="Default view" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <TextView android:id="@+id/tv_set_view_val" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:text="List" android:textColor="@color/text_secondary" android:textSize="12.5sp" />
-                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_kosh_chev_r" android:tint="@color/text_tertiary" />
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="Show hidden files" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <com.filey.manager.ui.view.KoshSwitch android:id="@+id/sw_set_hidden" android:layout_width="48dp" android:layout_height="28dp" />
                 </LinearLayout>
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="48dp" android:background="@color/divider" />
 
-                <!-- 4. Show hidden files -->
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_hidden" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_hidden" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_eye" android:tint="@color/text_secondary" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_folder_sizes" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_folder_sizes" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_fl_folder" />
                     </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="Show hidden files" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <com.filey.manager.ui.view.KoshSwitch android:id="@+id/sw_set_hidden" android:layout_width="42dp" android:layout_height="25dp" />
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="Show folder sizes" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <com.filey.manager.ui.view.KoshSwitch android:id="@+id/sw_set_folder_sizes" android:layout_width="48dp" android:layout_height="28dp" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_file_ext" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_file_ext" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_dt_code" />
+                    </FrameLayout>
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="Show file extensions" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <com.filey.manager.ui.view.KoshSwitch android:id="@+id/sw_set_file_ext" android:layout_width="48dp" android:layout_height="28dp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_flagship_card"
-                android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="4dp">
+            
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginTop="18dp" android:layout_marginBottom="8dp" android:fontFamily="@font/exo2" android:text="Privacy" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold" />
 
-                <!-- 5. Safe folder -->
-                <LinearLayout android:id="@+id/row_set_vault" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_vault" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_vault" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_shield" android:tint="@color/kosh_brass" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_fy_card_28" android:orientation="vertical" android:padding="8dp">
+
+                <LinearLayout android:id="@+id/row_set_vault" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_vault" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_vault" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_fl_lock" />
                     </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="Safe folder" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <TextView android:id="@+id/tv_set_vault_val" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:text="0 items" android:textColor="@color/text_secondary" android:textSize="12.5sp" />
-                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_kosh_chev_r" android:tint="@color/text_tertiary" />
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="Safe folder" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <TextView android:id="@+id/tv_set_vault_val" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/exo2" android:text="0 items" android:textColor="@color/text_secondary" android:textSize="13sp" />
+
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:src="@drawable/ic_fl_right" android:tint="@color/text_tertiary" />
                 </LinearLayout>
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="48dp" android:background="@color/divider" />
 
-                <!-- 7. Keep deleted files -->
-                <LinearLayout android:id="@+id/row_set_trash" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_trash" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_trash" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_trash" android:tint="@color/text_secondary" />
+                <LinearLayout android:id="@+id/row_set_trash" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_trash" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_trash" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_fl_trash" />
                     </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="Keep deleted files" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:text="30 days" android:textColor="@color/text_secondary" android:textSize="12.5sp" />
-                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_kosh_chev_r" android:tint="@color/text_tertiary" />
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="Keep deleted files" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/exo2" android:text="30 days" android:textColor="@color/text_secondary" android:textSize="13sp" />
+
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:src="@drawable/ic_fl_right" android:tint="@color/text_tertiary" />
                 </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_flagship_card"
-                android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="4dp">
+            
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginTop="18dp" android:layout_marginBottom="8dp" android:fontFamily="@font/exo2" android:text="About" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold" />
 
-                <!-- 8. Clear thumbnail cache -->
-                <LinearLayout android:id="@+id/row_set_cache" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_cache" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_cache" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_refresh" android:tint="@color/text_secondary" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_fy_card_28" android:orientation="vertical" android:padding="8dp">
+
+                <LinearLayout android:id="@+id/row_set_cache" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_cache" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_cache" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_fl_clean" />
                     </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="Clear thumbnail cache" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_kosh_chev_r" android:tint="@color/text_tertiary" />
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="Clear thumbnail cache" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_fl_right" android:tint="@color/text_tertiary" />
                 </LinearLayout>
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="48dp" android:background="@color/divider" />
 
-                <!-- 9. About -->
-                <LinearLayout android:id="@+id/row_set_about" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="11dp" android:paddingBottom="11dp">
-                    <FrameLayout android:id="@+id/badge_set_about" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_flagship_icon_badge">
-                        <ImageView android:id="@+id/iv_set_about" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/ic_kosh_info" android:tint="@color/text_secondary" />
+                <LinearLayout android:id="@+id/row_set_about" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+
+                    <FrameLayout android:id="@+id/badge_set_about" android:layout_width="36dp" android:layout_height="36dp">
+
+                        <ImageView android:id="@+id/iv_set_about" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_dt_info" />
                     </FrameLayout>
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:text="About Filey" android:textColor="@color/text_primary" android:textSize="14.5sp" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:text="v4.18.4" android:textColor="@color/text_secondary" android:textSize="12.5sp" />
-                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_kosh_chev_r" android:tint="@color/text_tertiary" />
+
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="About Filey" android:textColor="@color/text_primary" android:textSize="14.5sp" android:textStyle="bold" />
+
+                    <TextView android:id="@+id/tv_set_about_val" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/exo2" android:text="v1" android:textColor="@color/text_secondary" android:textSize="13sp" />
+
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:src="@drawable/ic_fl_right" android:tint="@color/text_tertiary" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
-</LinearLayout>
+</com.filey.manager.ui.view.RoundedSheetContainer></LinearLayout>

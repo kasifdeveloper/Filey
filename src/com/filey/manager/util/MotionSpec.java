@@ -18,6 +18,8 @@ import android.widget.ImageView;
 
 import com.filey.manager.R;
 
+import java.util.WeakHashMap;
+
 /**
  * Central flagship motion design system for Filey.
  * Pure Java / Android SDK (minSdk 26) — zero external dependencies.
@@ -67,23 +69,46 @@ public final class MotionSpec {
         return v.getResources().getDisplayMetrics().heightPixels;
     }
 
+    private static final WeakHashMap<Window, ValueAnimator> WINDOW_DIM_ANIMS = new WeakHashMap<>();
+
     /**
      * Smoothly animates a Dialog window's dimAmount in sync with sheet/dialog motion.
      */
     public static void animateWindowDim(Window w, float fromDim, float toDim, long dur, Interpolator interp) {
         if (w == null) return;
+        final float f = Math.max(0f, Math.min(1f, fromDim));
+        final float t = Math.max(0f, Math.min(1f, toDim));
         try {
-            ValueAnimator va = ValueAnimator.ofFloat(fromDim, toDim);
+            ValueAnimator prev = WINDOW_DIM_ANIMS.remove(w);
+            if (prev != null) prev.cancel();
+            if (dur <= 0L || Math.abs(t - f) < 0.005f || isReducedMotion(w.getContext())) {
+                w.setDimAmount(t);
+                return;
+            }
+            w.setDimAmount(f);
+            ValueAnimator va = ValueAnimator.ofFloat(f, t);
             va.setDuration(dur);
             va.setInterpolator(interp != null ? interp : STANDARD);
-            va.addUpdateListener(anim -> {
+            va.addUpdateListener(a -> {
                 try {
-                    float val = (Float) anim.getAnimatedValue();
-                    w.setDimAmount(Math.max(0f, Math.min(1f, val)));
+                    w.setDimAmount((float) a.getAnimatedValue());
                 } catch (Throwable ignored) {}
             });
+            va.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (WINDOW_DIM_ANIMS.get(w) == animation) WINDOW_DIM_ANIMS.remove(w);
+                }
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    if (WINDOW_DIM_ANIMS.get(w) == animation) WINDOW_DIM_ANIMS.remove(w);
+                }
+            });
+            WINDOW_DIM_ANIMS.put(w, va);
             va.start();
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            try { w.setDimAmount(t); } catch (Throwable ignored2) {}
+        }
     }
 
     // ==================== 100% OPAQUE ZERO-GHOSTING TRANSITIONS ====================
@@ -104,21 +129,43 @@ public final class MotionSpec {
             if (onEnd != null) onEnd.run();
             return;
         }
-        v.setTranslationX(resolveWidthPx(v));
-        v.animate()
-                .translationX(0f)
-                .setDuration(dur)
-                .setInterpolator(EMPHASIZED_DECEL)
-                .withLayer()
-                .setListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        v.setTranslationX(0f);
-                        v.animate().setListener(null);
-                        if (onEnd != null) onEnd.run();
-                    }
-                })
-                .start();
+        final float startX = resolveWidthPx(v);
+        v.setTranslationX(startX);
+        v.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                v.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (v.getVisibility() != View.VISIBLE) {
+                    v.setTranslationX(0f);
+                    return true;
+                }
+                v.setTranslationX(resolveWidthPx(v));
+                v.animate()
+                        .translationX(0f)
+                        .setDuration(dur)
+                        .setInterpolator(EMPHASIZED_DECEL)
+                        .withLayer()
+                        .setListener(new AnimatorListenerAdapter() {
+                            private boolean cancelled = false;
+                            @Override
+                            public void onAnimationCancel(Animator animation) {
+                                cancelled = true;
+                                v.setTranslationX(0f);
+                                v.animate().setListener(null);
+                            }
+                            @Override
+                            public void onAnimationEnd(Animator animation) {
+                                v.animate().setListener(null);
+                                if (!cancelled) {
+                                    v.setTranslationX(0f);
+                                    if (onEnd != null) onEnd.run();
+                                }
+                            }
+                        })
+                        .start();
+                return false;
+            }
+        });
     }
 
     /**
@@ -143,11 +190,90 @@ public final class MotionSpec {
                 .setInterpolator(EMPHASIZED_ACCEL)
                 .withLayer()
                 .setListener(new AnimatorListenerAdapter() {
+                    private boolean cancelled = false;
+                    @Override
+                    public void onAnimationCancel(Animator animation) {
+                        cancelled = true;
+                        v.animate().setListener(null);
+                    }
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        v.animate().setListener(null);
+                        if (!cancelled) {
+                            v.setVisibility(View.GONE);
+                            v.setTranslationX(0f);
+                            v.setAlpha(1f);
+                            if (onEnd != null) onEnd.run();
+                        }
+                    }
+                })
+                .start();
+    }
+
+    /**
+     * Zero-blink full-screen overlay entrance: locks translationY=0 so the top bar never flashes
+     * mid-screen while heavy viewers (e.g. PdfRenderer) initialize on frame 1.
+     */
+    public static void fadeScaleInOverlay(View v, long dur) {
+        if (v == null) return;
+        v.animate().cancel();
+        v.setTranslationX(0f);
+        v.setTranslationY(0f);
+        if (isReducedMotion(v.getContext())) {
+            v.setAlpha(1f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setVisibility(View.VISIBLE);
+            return;
+        }
+        v.setAlpha(0f);
+        v.setScaleX(0.985f);
+        v.setScaleY(0.985f);
+        v.setVisibility(View.VISIBLE);
+        v.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(dur)
+                .setInterpolator(EMPHASIZED_DECEL)
+                .withLayer()
+                .setListener(null)
+                .start();
+    }
+
+    /**
+     * Crisp full-screen overlay dismissal matching fadeScaleInOverlay.
+     */
+    public static void fadeScaleOutOverlay(View v, long dur, Runnable onEnd) {
+        if (v == null || v.getVisibility() == View.GONE) {
+            if (onEnd != null) onEnd.run();
+            return;
+        }
+        v.animate().cancel();
+        if (isReducedMotion(v.getContext())) {
+            v.setVisibility(View.GONE);
+            v.setAlpha(1f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            if (onEnd != null) onEnd.run();
+            return;
+        }
+        v.animate()
+                .alpha(0f)
+                .scaleX(0.985f)
+                .scaleY(0.985f)
+                .setDuration(dur)
+                .setInterpolator(EMPHASIZED_ACCEL)
+                .withLayer()
+                .setListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
                         v.setVisibility(View.GONE);
-                        v.setTranslationX(0f);
                         v.setAlpha(1f);
+                        v.setScaleX(1f);
+                        v.setScaleY(1f);
+                        v.setTranslationY(0f);
                         v.animate().setListener(null);
                         if (onEnd != null) onEnd.run();
                     }
@@ -247,6 +373,136 @@ public final class MotionSpec {
     }
 
     /**
+     * Flagship GPU-layered snappy selection bar enter from top (135ms, zero frame-drop).
+     */
+    public static void popInSelectionBarFromTop(View v) {
+        if (v == null) return;
+        v.animate().cancel();
+        if (isReducedMotion(v.getContext())) {
+            v.setAlpha(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            v.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (v.getVisibility() != View.VISIBLE) {
+            v.setAlpha(0f);
+            v.setScaleY(1f);
+            v.setTranslationY(-ThemeHelper.dp(v.getContext(), 14f));
+            v.setVisibility(View.VISIBLE);
+        }
+        v.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(105L)
+                .setInterpolator(EMPHASIZED_DECEL)
+                .setListener(null)
+                .start();
+    }
+
+    /**
+     * Flagship GPU-layered snappy selection bar exit to top (110ms).
+     */
+    public static void popOutSelectionBarToTop(View v) {
+        if (v == null || v.getVisibility() == View.GONE) return;
+        v.animate().cancel();
+        if (isReducedMotion(v.getContext())) {
+            v.setVisibility(View.GONE);
+            v.setAlpha(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            return;
+        }
+        float dy = -ThemeHelper.dp(v.getContext(), 12f);
+        v.animate()
+                .alpha(0f)
+                .translationY(dy)
+                .setDuration(85L)
+                .setInterpolator(EMPHASIZED_ACCEL)
+                .setListener(new AnimatorListenerAdapter() {
+                    private boolean cancelled = false;
+                    @Override public void onAnimationCancel(Animator a) { cancelled = true; v.animate().setListener(null); }
+                    @Override public void onAnimationEnd(Animator a) {
+                        v.animate().setListener(null);
+                        if (!cancelled) {
+                            v.setVisibility(View.GONE);
+                            v.setAlpha(1f);
+                            v.setScaleY(1f);
+                            v.setTranslationY(0f);
+                        }
+                    }
+                })
+                .start();
+    }
+
+    /**
+     * Flagship GPU-layered snappy selection bar enter from bottom (140ms, spring-decel).
+     */
+    public static void popInSelectionBarFromBottom(View v) {
+        if (v == null) return;
+        v.animate().cancel();
+        if (isReducedMotion(v.getContext())) {
+            v.setAlpha(1f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            v.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (v.getVisibility() != View.VISIBLE) {
+            v.setAlpha(0f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(ThemeHelper.dp(v.getContext(), 28f));
+            v.setVisibility(View.VISIBLE);
+        }
+        v.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(105L)
+                .setInterpolator(EMPHASIZED_DECEL)
+                .setListener(null)
+                .start();
+    }
+
+    /**
+     * Flagship GPU-layered snappy selection bar exit to bottom (110ms).
+     */
+    public static void popOutSelectionBarToBottom(View v) {
+        if (v == null || v.getVisibility() == View.GONE) return;
+        v.animate().cancel();
+        if (isReducedMotion(v.getContext())) {
+            v.setVisibility(View.GONE);
+            v.setAlpha(1f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            return;
+        }
+        float dy = ThemeHelper.dp(v.getContext(), 24f);
+        v.animate()
+                .alpha(0f)
+                .translationY(dy)
+                .setDuration(85L)
+                .setInterpolator(EMPHASIZED_ACCEL)
+                .setListener(new AnimatorListenerAdapter() {
+                    private boolean cancelled = false;
+                    @Override public void onAnimationCancel(Animator a) { cancelled = true; v.animate().setListener(null); }
+                    @Override public void onAnimationEnd(Animator a) {
+                        v.animate().setListener(null);
+                        if (!cancelled) {
+                            v.setVisibility(View.GONE);
+                            v.setAlpha(1f);
+                            v.setScaleX(1f);
+                            v.setScaleY(1f);
+                            v.setTranslationY(0f);
+                        }
+                    }
+                })
+                .start();
+    }
+
+    /**
      * 100% opaque GPU-layered slide-up to top (zero alpha overlap on toolbars/bars).
      */
     public static void slideOutOpaqueToTop(View v, float distDp, long dur) {
@@ -287,34 +543,12 @@ public final class MotionSpec {
             if (commitData != null) commitData.run();
             return;
         }
-        // Clean up any previous in-flight snapshot immediately (rapid-tap safe)
         cleanupDrillSnapshot(host);
-
-        if (navDir == 0 || isReducedMotion(host.getContext())
-                || host.getWidth() <= 0 || host.getHeight() <= 0) {
-            if (commitData != null) commitData.run();
-            resetVisibleChildrenTranslation(host);
-            return;
-        }
-
-        final int w = host.getWidth();
-        final int h = host.getHeight();
-        Bitmap snap = null;
-        try {
-            snap = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
-            Canvas c = new Canvas(snap);
-            c.drawColor(host.getContext().getColor(R.color.bg_primary));
-            host.draw(c);
-        } catch (Throwable ignored) {
-            if (snap != null) {
-                try { snap.recycle(); } catch (Throwable ignored2) {}
-                snap = null;
-            }
-        }
-
         if (commitData != null) commitData.run();
+        resetVisibleChildrenTranslation(host);
 
-        // Identify the active visible content view after commit (ListView, GridView, or empty view)
+        if (navDir == 0 || isReducedMotion(host.getContext())) return;
+
         View activeContent = null;
         for (int i = 0; i < host.getChildCount(); i++) {
             View ch = host.getChildAt(i);
@@ -322,86 +556,18 @@ public final class MotionSpec {
                 activeContent = ch;
             }
         }
+        if (activeContent == null) return;
 
-        if (snap == null || activeContent == null) {
-            if (snap != null) {
-                try { snap.recycle(); } catch (Throwable ignored) {}
-            }
-            resetVisibleChildrenTranslation(host);
-            return;
-        }
-
-        final Bitmap finalSnap = snap;
-        final ImageView snapView = new ImageView(host.getContext());
-        snapView.setTag(TAG_DRILL_SNAP);
-        snapView.setTag(R.id.filey_snap_bmp_tag, finalSnap);
-        snapView.setScaleType(ImageView.ScaleType.FIT_XY);
-        snapView.setImageBitmap(finalSnap);
-        snapView.setClickable(false);
-        snapView.setFocusable(false);
-
-        final View incoming = activeContent;
-        // Ensure incoming surface is 100% solid opaque so outgoing snapshot never bleeds through
-        incoming.setBackgroundColor(host.getContext().getColor(R.color.bg_primary));
-        incoming.animate().cancel();
-        incoming.setAlpha(1f);
-
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-
-        final Runnable finishCleanup = () -> {
-            incoming.setTranslationX(0f);
-            incoming.setAlpha(1f);
-            if (snapView.getParent() == host) {
-                host.removeView(snapView);
-            }
-            snapView.setImageDrawable(null);
-            if (!finalSnap.isRecycled()) {
-                finalSnap.recycle();
-            }
-        };
-
-        if (navDir > 0) {
-            // Forward (drilling into subfolder): outgoing parallax left, incoming slides from right
-            host.addView(snapView, 0, lp);
-            incoming.bringToFront();
-            snapView.setTranslationX(0f);
-            incoming.setTranslationX(w);
-
-            snapView.animate()
-                    .translationX(-w * 0.22f)
-                    .setDuration(175L)
-                    .setInterpolator(EMPHASIZED_DECEL)
-                    .withLayer()
-                    .start();
-            incoming.animate()
-                    .translationX(0f)
-                    .setDuration(175L)
-                    .setInterpolator(EMPHASIZED_DECEL)
-                    .withLayer()
-                    .withEndAction(finishCleanup)
-                    .start();
-        } else {
-            // Back (going up to parent): incoming glides from -22% -> 0, outgoing pops right 0 -> +100%
-            host.addView(snapView, lp);
-            snapView.bringToFront();
-            incoming.setTranslationX(-w * 0.22f);
-            snapView.setTranslationX(0f);
-
-            incoming.animate()
-                    .translationX(0f)
-                    .setDuration(165L)
-                    .setInterpolator(EMPHASIZED_DECEL)
-                    .withLayer()
-                    .start();
-            snapView.animate()
-                    .translationX(w)
-                    .setDuration(165L)
-                    .setInterpolator(EMPHASIZED_DECEL)
-                    .withLayer()
-                    .withEndAction(finishCleanup)
-                    .start();
-        }
+        activeContent.animate().cancel();
+        activeContent.setTranslationX(0f);
+        activeContent.setAlpha(0.88f);
+        activeContent.animate()
+                .alpha(1f)
+                .setDuration(115L)
+                .setInterpolator(EMPHASIZED_DECEL)
+                .withLayer()
+                .setListener(null)
+                .start();
     }
 
     private static void cleanupDrillSnapshot(ViewGroup host) {

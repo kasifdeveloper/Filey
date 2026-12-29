@@ -249,6 +249,8 @@ public final class CleanEngine {
     private static volatile CleanReport cachedReport;
     private static volatile File lastSnapshotFile;
     private static volatile boolean scanRunning = false;
+    private static volatile boolean pendingForceRefresh = false;
+
 
     private CleanEngine() {}
 
@@ -731,6 +733,7 @@ public final class CleanEngine {
 
         synchronized (SCAN_LOCK) {
             if (scanRunning) {
+                if (force) pendingForceRefresh = true;
                 return;
             }
             scanRunning = true;
@@ -739,10 +742,14 @@ public final class CleanEngine {
         final Context appCtx = ctx != null ? ctx.getApplicationContext() : null;
         CLEAN_IO.execute(() -> {
             try {
-                runProgressiveScan(appCtx);
+                do {
+                    pendingForceRefresh = false;
+                    runProgressiveScan(appCtx);
+                } while (pendingForceRefresh);
             } finally {
                 synchronized (SCAN_LOCK) {
                     scanRunning = false;
+                    pendingForceRefresh = false;
                 }
             }
         });
@@ -778,13 +785,40 @@ public final class CleanEngine {
         Map<Long, List<File>> bySize = new HashMap<>();
         List<File> cameraCandidates = new ArrayList<>();
 
+        // STAGE 0: Instant junk cache scan (~15ms) so Junk files row appears immediately on open
+        scanRealJunkCaches(appCtx, root, report);
+        if (report.totalJunkBytes() > 0L || !report.junkItems.isEmpty()) {
+            CleanReport quickJunkSnap = report.copySnapshot();
+            if (prevReport != null) {
+                quickJunkSnap.oldScreenshots.addAll(prevReport.oldScreenshots);
+                quickJunkSnap.screenshotsBytes = prevReport.screenshotsBytes;
+                quickJunkSnap.largeFiles.addAll(prevReport.largeFiles);
+                quickJunkSnap.largeBytes = prevReport.largeBytes;
+                quickJunkSnap.downloadedFiles.addAll(prevReport.downloadedFiles);
+                quickJunkSnap.downloadsBytes = prevReport.downloadsBytes;
+                quickJunkSnap.whatsappClutter.addAll(prevReport.whatsappClutter);
+                quickJunkSnap.whatsappBytes = prevReport.whatsappBytes;
+                quickJunkSnap.memesMedia.addAll(prevReport.memesMedia);
+                quickJunkSnap.memesBytes = prevReport.memesBytes;
+                quickJunkSnap.emptyFolders.addAll(prevReport.emptyFolders);
+                quickJunkSnap.unusedApps.addAll(prevReport.unusedApps);
+                quickJunkSnap.unusedAppsBytes = prevReport.unusedAppsBytes;
+                quickJunkSnap.duplicateGroups.addAll(prevReport.duplicateGroups);
+                quickJunkSnap.duplicates.addAll(prevReport.duplicates);
+                quickJunkSnap.duplicatesBytes = prevReport.duplicatesBytes;
+                quickJunkSnap.blurryPhotos.addAll(prevReport.blurryPhotos);
+                quickJunkSnap.blurryBytes = prevReport.blurryBytes;
+            }
+            cachedReport = quickJunkSnap;
+            dispatchStage1(quickJunkSnap);
+        }
+
         // STAGE 1: Ultra-fast MediaStore SQL query (zero recursive filesystem walk!)
         boolean usedMediaStore = (appCtx != null) && scanStage1ViaMediaStore(
                 appCtx, report, bySize, cameraCandidates, screenshotCutoff);
         if (!usedMediaStore) {
             walkFallback(root, report, bySize, cameraCandidates, screenshotCutoff, 0);
         }
-        scanRealJunkCaches(appCtx, root, report);
 
         scanDownloadedFiles(root, report);
         scanMessengerClutter(root, report);
@@ -810,15 +844,25 @@ public final class CleanEngine {
         cachedReport = stage1Snap;
         dispatchStage1(stage1Snap);
 
-        // STAGE 2: Deep Exact Duplicates + Blurry/Dark Photos + Installed APK check
+        // STAGE 2A: Deep Exact Duplicates — publish immediately so Duplicates card appears without waiting for blur decode
         detectExactDuplicates(bySize, report);
+        Collections.sort(report.duplicateGroups, (a, b) -> Long.compare(b.recoverableBytes, a.recoverableBytes));
+        Collections.sort(report.duplicates, (a, b) -> Long.compare(b.size, a.size));
+        if (!report.duplicates.isEmpty()) {
+            CleanReport dupSnap = report.copySnapshot();
+            if (prevReport != null && dupSnap.blurryPhotos.isEmpty() && !prevReport.blurryPhotos.isEmpty()) {
+                dupSnap.blurryPhotos.addAll(prevReport.blurryPhotos);
+                dupSnap.blurryBytes = prevReport.blurryBytes;
+            }
+            cachedReport = dupSnap;
+            dispatchStage1(dupSnap);
+        }
+
+        // STAGE 2B: Blurry/Dark Photos + Installed APK check
         detectBlurryAndDarkPhotos(cameraCandidates, report);
         if (appCtx != null && !report.oldApks.isEmpty()) {
             report.installedApkCount = countInstalledApks(appCtx, report.oldApks);
         }
-
-        Collections.sort(report.duplicateGroups, (a, b) -> Long.compare(b.recoverableBytes, a.recoverableBytes));
-        Collections.sort(report.duplicates, (a, b) -> Long.compare(b.size, a.size));
         Collections.sort(report.blurryPhotos, (a, b) -> Long.compare(b.lastModified, a.lastModified));
 
         report.stage2Complete = true;
@@ -873,7 +917,7 @@ public final class CleanEngine {
             while (c.moveToNext()) {
                 String path = c.getString(colData);
                 if (path == null || path.isEmpty()) continue;
-                if (path.contains("/Android/") || path.contains("/.")) continue;
+                if (path.contains("/Android/data/") || path.contains("/Android/obb/") || path.contains("/.")) continue;
 
                 long len = colSize >= 0 ? Math.max(0L, c.getLong(colSize)) : 0L;
                 long modMs = colMod >= 0 ? c.getLong(colMod) * 1000L : 0L;
@@ -890,6 +934,17 @@ public final class CleanEngine {
                 String mime = (colMime >= 0) ? c.getString(colMime) : null;
                 if (mime == null || mime.isEmpty()) mime = FormatUtils.guessMimeType(fn);
 
+                if (path.contains("/Android/media/")) {
+                    if (len > 4096L) {
+                        List<File> bucket = bySize.get(len);
+                        if (bucket == null) {
+                            bucket = new ArrayList<>(2);
+                            bySize.put(len, bucket);
+                        }
+                        bucket.add(new File(path));
+                    }
+                    continue;
+                }
                 boolean isLarge = len >= LARGE_THRESHOLD;
                 boolean isApk = lower.endsWith(".apk");
                 boolean isJunk = isJunkExtension(lower);
@@ -990,7 +1045,7 @@ public final class CleanEngine {
                 "Download/.tmp"
         };
 
-        int[] budget = { 600 };
+        int[] budget = { 1500 };
         for (String rel : knownCacheDirs) {
             if (budget[0] <= 0) break;
             File dir = new File(root, rel);
@@ -1029,19 +1084,24 @@ public final class CleanEngine {
         if (dir == null || depth > maxDepth || budget[0] <= 0) return;
         File[] children = dir.listFiles();
         if (children == null) return;
+        boolean dirWritable = dir.canWrite();
         for (File f : children) {
             if (budget[0] <= 0) break;
             if (f == null) continue;
             if (f.isDirectory()) {
                 collectCacheDirFiles(f, report, seen, depth + 1, maxDepth, budget);
-            } else if (isSafeDeletableJunkFile(f)) {
-                String path = f.getAbsolutePath();
-                if (seen.add(path)) {
-                    long len = Math.max(0L, f.length());
-                    report.junkItems.add(FileItem.fromFile(f, FormatUtils.guessMimeType(f.getName())));
-                    report.junkBytes += len;
-                    budget[0]--;
-                }
+                continue;
+            }
+            String name = f.getName();
+            if (".nomedia".equalsIgnoreCase(name) || DISK_SNAPSHOT_FILE.equals(name)) continue;
+            if (!dirWritable && !f.canWrite()) continue;
+            String path = f.getAbsolutePath();
+            if (seen.add(path)) {
+                long len = Math.max(0L, f.length());
+                if (len <= 0L) continue;
+                report.junkItems.add(new FileItem(name, path, len, 0L, false, FormatUtils.guessMimeType(name), 0));
+                report.junkBytes += len;
+                budget[0]--;
             }
         }
     }
@@ -1141,7 +1201,7 @@ public final class CleanEngine {
                 }
             }
             doneSteps++;
-            if (cb != null) cb.onProgress(doneSteps, totalSteps, freed, fi.name != null ? fi.name : f.getName());
+            if (cb != null) cb.onProgress(doneSteps, totalSteps, freed, formatJunkProgressLabel(fi.path, fi.name != null ? fi.name : f.getName()));
         }
 
         // 3. Sync MediaStore & FileIndexDb so deleted junk never reappears on next scan
@@ -1161,7 +1221,8 @@ public final class CleanEngine {
             rep.junkItems.clear();
             rep.junkItems.addAll(remainingItems);
             rep.junkBytes = remainingBytes;
-            rep.thumbCacheBytes = ThumbnailLoader.getDiskCacheSizeBytes();
+            long postThumbBytes = ThumbnailLoader.getDiskCacheSizeBytes();
+            rep.thumbCacheBytes = postThumbBytes >= 128L * 1024L ? postThumbBytes : 0L;
             int remDirs = 0;
             for (FileItem rfi : remainingItems) {
                 if (rfi.isDirectory) remDirs++;
@@ -1175,6 +1236,22 @@ public final class CleanEngine {
             StorageEngine.invalidateStatsCache(appCtx);
         }
         return freed;
+    }
+
+    private static String formatJunkProgressLabel(String path, String name) {
+        String safeName = (name != null && !name.isEmpty()) ? name : "Cache file";
+        if (path == null) return safeName;
+        String pl = path.toLowerCase(Locale.US);
+        if (pl.contains("/.thumbnails/") || pl.contains("/thumbnails/")) {
+            return "Thumbnail cache \u00B7 " + safeName;
+        }
+        if (pl.contains("/cache/") || pl.endsWith(".cache")) {
+            return "App cache \u00B7 " + safeName;
+        }
+        if (pl.endsWith(".tmp") || pl.endsWith(".temp") || pl.endsWith(".log") || pl.endsWith(".bak")) {
+            return "Temp file \u00B7 " + safeName;
+        }
+        return safeName;
     }
 
     private static void walkFallback(File dir, CleanReport report, Map<Long, List<File>> bySize,

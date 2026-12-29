@@ -1,7 +1,6 @@
 package com.filey.manager.ui.view;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -12,22 +11,21 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.filey.manager.R;
-import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.ThemeHelper;
 
 import java.lang.ref.WeakReference;
 
 /**
- * Pure-Java Material 3 / Google-Files-style floating Undo Snackbar (Zero AndroidX).
- * Docks cleanly above bottom bars, auto-dismisses in 4.5s, and supports 1-tap UNDO.
+ * HTML M3 Expressive Floating Undo Pill Snackbar (Zero AndroidX).
  */
 public final class KoshUndoBar {
 
-    private static final long AUTO_DISMISS_MS = 4500L;
+    private static final long AUTO_DISMISS_MS = 2600L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final PathInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
 
@@ -46,53 +44,74 @@ public final class KoshUndoBar {
 
             dismissCurrentImmediate();
 
-            boolean dark = ThemeHelper.isNightActive(activity);
-            int bgColor = dark ? Color.parseColor("#2A2E2C") : Color.parseColor("#1D2120");
-            int rimColor = dark ? Color.parseColor("#26FFFFFF") : Color.parseColor("#18FFFFFF");
-            int accent = AccentPalette.getAccentColor(activity);
-
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.RECTANGLE);
-            bg.setColor(bgColor);
-            bg.setCornerRadius(ThemeHelper.dp(activity, 14f));
-            bg.setStroke(ThemeHelper.dp(activity, 1f), rimColor);
+            bg.setColor(activity.getColor(R.color.fy_pill));
+            bg.setCornerRadius(ThemeHelper.dp(activity, 28f));
+            bg.setStroke(ThemeHelper.dp(activity, 1f), activity.getColor(R.color.surface_rim));
 
             LinearLayout bar = new LinearLayout(activity);
             bar.setOrientation(LinearLayout.HORIZONTAL);
             bar.setGravity(Gravity.CENTER_VERTICAL);
             bar.setBackground(bg);
-            int padH = ThemeHelper.dp(activity, 16f);
-            int padV = ThemeHelper.dp(activity, 12f);
-            bar.setPadding(padH, padV, ThemeHelper.dp(activity, 10f), padV);
+            bar.setElevation(ThemeHelper.dp(activity, 8f));
+            bar.setPadding(ThemeHelper.dp(activity, 14f), ThemeHelper.dp(activity, 10f),
+                    ThemeHelper.dp(activity, 10f), ThemeHelper.dp(activity, 10f));
             bar.setClickable(true);
+
+            ImageView ivInfo = new ImageView(activity);
+            ivInfo.setImageResource(R.drawable.ic_fl_check);
+            ivInfo.setColorFilter(com.filey.manager.util.AccentPalette.getAccentColor(activity));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                    ThemeHelper.dp(activity, 20f), ThemeHelper.dp(activity, 20f));
+            ilp.rightMargin = ThemeHelper.dp(activity, 10f);
+            bar.addView(ivInfo, ilp);
 
             TextView tvMsg = new TextView(activity);
             tvMsg.setText(message);
-            tvMsg.setTextColor(Color.parseColor("#F3F1EC"));
+            tvMsg.setTextColor(activity.getColor(R.color.text_primary));
             tvMsg.setTextSize(13.5f);
+            tvMsg.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             tvMsg.setMaxLines(2);
             tvMsg.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            bar.addView(tvMsg, mlp);
+            bar.addView(tvMsg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             if (actionLabel != null && !actionLabel.isEmpty() && onAction != null) {
+                LinearLayout actPill = new LinearLayout(activity);
+                actPill.setOrientation(LinearLayout.HORIZONTAL);
+                actPill.setGravity(Gravity.CENTER_VERTICAL);
+                GradientDrawable pBg = new GradientDrawable();
+                pBg.setColor(com.filey.manager.util.AccentPalette.getHeroContainer(activity));
+                pBg.setCornerRadius(ThemeHelper.dp(activity, 20f));
+                actPill.setBackground(pBg);
+                actPill.setPadding(ThemeHelper.dp(activity, 12f), ThemeHelper.dp(activity, 8f),
+                        ThemeHelper.dp(activity, 14f), ThemeHelper.dp(activity, 8f));
+
+                int heroFg = activity.getColor(R.color.fy_hero_text);
+                ImageView ivUndo = new ImageView(activity);
+                ivUndo.setImageResource(R.drawable.ic_lu_undo);
+                ivUndo.setColorFilter(heroFg);
+                LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                        ThemeHelper.dp(activity, 15f), ThemeHelper.dp(activity, 15f));
+                ulp.rightMargin = ThemeHelper.dp(activity, 6f);
+                actPill.addView(ivUndo, ulp);
+
                 TextView btnAct = new TextView(activity);
                 btnAct.setText(actionLabel);
-                btnAct.setTextColor(accent);
-                btnAct.setTextSize(13.5f);
+                btnAct.setTextColor(heroFg);
+                btnAct.setTextSize(13f);
                 btnAct.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-                int bpH = ThemeHelper.dp(activity, 12f);
-                int bpV = ThemeHelper.dp(activity, 6f);
-                btnAct.setPadding(bpH, bpV, bpH, bpV);
-                ThemeHelper.applyPressScale(btnAct);
-                btnAct.setOnClickListener(v -> {
+                actPill.addView(btnAct);
+
+                ThemeHelper.applyPressScale(actPill);
+                actPill.setOnClickListener(v -> {
                     dismissBar(bar, true);
                     onAction.run();
                 });
                 LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                alp.leftMargin = ThemeHelper.dp(activity, 8f);
-                bar.addView(btnAct, alp);
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 38f));
+                alp.leftMargin = ThemeHelper.dp(activity, 10f);
+                bar.addView(actPill, alp);
             }
 
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -105,11 +124,16 @@ public final class KoshUndoBar {
             host.addView(bar, lp);
             activeBarRef = new WeakReference<>(bar);
 
-            bar.setAlpha(1f);
-            bar.setTranslationY(ThemeHelper.dp(activity, 120f));
+            bar.setAlpha(0f);
+            bar.setScaleX(0.96f);
+            bar.setScaleY(0.96f);
+            bar.setTranslationY(ThemeHelper.dp(activity, 36f));
             bar.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
                     .translationY(0f)
-                    .setDuration(175L)
+                    .setDuration(185L)
                     .setInterpolator(EASE)
                     .withLayer()
                     .start();
@@ -141,9 +165,11 @@ public final class KoshUndoBar {
         if (activeBarRef.get() == bar) activeBarRef.clear();
         bar.animate().cancel();
         if (animate) {
-            bar.setAlpha(1f);
             bar.animate()
-                    .translationY(ThemeHelper.dp(bar.getContext(), 120f))
+                    .alpha(0f)
+                    .scaleX(0.96f)
+                    .scaleY(0.96f)
+                    .translationY(ThemeHelper.dp(bar.getContext(), 28f))
                     .setDuration(145L)
                     .setInterpolator(EASE)
                     .withLayer()

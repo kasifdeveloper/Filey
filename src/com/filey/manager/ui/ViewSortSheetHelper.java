@@ -2,6 +2,8 @@ package com.filey.manager.ui;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -38,25 +40,26 @@ public final class ViewSortSheetHelper {
         root.setOrientation(LinearLayout.VERTICAL);
 
         // VIEW LABEL
-        root.addView(makeLabel(activity, "VIEW", 0, 10));
+        root.addView(makeLabel(activity, "View", 0, 8));
 
-        // 2 Clean View Mode Cards (List · Grid) — redundant Columns removed
+        // Compact 44dp Horizontal Segmented Pills (List · Grid) — zero harsh borders
         LinearLayout viewRow = new LinearLayout(activity);
         viewRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout cardList = makeViewCard(activity, R.drawable.ic_kosh_list, "List");
-        LinearLayout cardGrid = makeViewCard(activity, R.drawable.ic_kosh_grid, "Grid");
+        LinearLayout cardList = makeViewPill(activity, R.drawable.ic_lu_list, "List");
+        LinearLayout cardGrid = makeViewPill(activity, R.drawable.ic_lu_layout_grid, "Grid");
 
-        LinearLayout.LayoutParams vlp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        int pillH = ThemeHelper.dp(activity, 52);
+        LinearLayout.LayoutParams vlp1 = new LinearLayout.LayoutParams(0, pillH, 1f);
         vlp1.rightMargin = ThemeHelper.dp(activity, 8);
-        LinearLayout.LayoutParams vlp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams vlp2 = new LinearLayout.LayoutParams(0, pillH, 1f);
         viewRow.addView(cardList, vlp1);
         viewRow.addView(cardGrid, vlp2);
         root.addView(viewRow);
 
         // SORT BY LABEL
-        root.addView(makeLabel(activity, "SORT BY", 18, 8));
+        root.addView(makeLabel(activity, "Sort by", 12, 8));
 
-        // Sort rows inside a flagship grouped card
+        // Sort rows inside borderless M3 Expressive tonal card
         LinearLayout sortGroup = makeGroupCard(activity);
         KoshCheckCircle ckName = new KoshCheckCircle(activity);
         KoshCheckCircle ckDate = new KoshCheckCircle(activity);
@@ -68,25 +71,26 @@ public final class ViewSortSheetHelper {
         sortGroup.addView(makeSortRow(activity, "Size", ckSize, () -> sortKey[0] = 2));
         root.addView(sortGroup);
 
-        // ORDER PILLS (Newest/Oldest or A-Z/Z-A)
+        // ORDER PILLS (40dp sleek pills: A->Z / Z->A or Newest / Oldest)
         LinearLayout orderRow = new LinearLayout(activity);
         orderRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        olp.topMargin = ThemeHelper.dp(activity, 12);
+        olp.topMargin = ThemeHelper.dp(activity, 10);
 
         TextView pillFirst = makeOrderPill(activity);
         TextView pillSecond = makeOrderPill(activity);
-        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, ThemeHelper.dp(activity, 38), 1f);
+        int orderH = ThemeHelper.dp(activity, 52);
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, orderH, 1f);
         p1.rightMargin = ThemeHelper.dp(activity, 8);
-        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, ThemeHelper.dp(activity, 38), 1f);
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, orderH, 1f);
         orderRow.addView(pillFirst, p1);
         orderRow.addView(pillSecond, p2);
         root.addView(orderRow, olp);
 
         Runnable refreshUI = () -> {
-            styleViewCard(activity, cardList, viewState[0] != AppPrefs.VIEW_GRID);
-            styleViewCard(activity, cardGrid, viewState[0] == AppPrefs.VIEW_GRID);
+            styleViewPill(activity, cardList, viewState[0] != AppPrefs.VIEW_GRID);
+            styleViewPill(activity, cardGrid, viewState[0] == AppPrefs.VIEW_GRID);
 
             ckName.setChecked(sortKey[0] == 0);
             ckDate.setChecked(sortKey[0] == 1);
@@ -103,8 +107,8 @@ public final class ViewSortSheetHelper {
                 styleOrderPill(activity, pillFirst, descending[0]);
                 styleOrderPill(activity, pillSecond, !descending[0]);
             } else {
-                pillFirst.setText("A \u2192 Z");
-                pillSecond.setText("Z \u2192 A");
+                pillFirst.setText("A → Z");
+                pillSecond.setText("Z → A");
                 styleOrderPill(activity, pillFirst, !descending[0]);
                 styleOrderPill(activity, pillSecond, descending[0]);
             }
@@ -115,8 +119,6 @@ public final class ViewSortSheetHelper {
             if (cb != null) cb.onApplied(viewState[0], toSortMode(sortKey[0], descending[0]));
         };
 
-        // Context-aware folder switches: ONLY shown in Internal Storage / Folder browsing,
-        // hidden in Media / Category / Favorites views where folder switches don't apply.
         if (!isCategoryMode) {
             KoshSwitch swHidden = new KoshSwitch(activity);
             swHidden.setChecked(AppPrefs.showHiddenFiles(activity));
@@ -128,7 +130,7 @@ public final class ViewSortSheetHelper {
             LinearLayout switchGroup = makeGroupCard(activity);
             LinearLayout.LayoutParams sglp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            sglp.topMargin = ThemeHelper.dp(activity, 14);
+            sglp.topMargin = ThemeHelper.dp(activity, 10);
             switchGroup.addView(makeSwitchRow(activity, "Show hidden files", swHidden));
             switchGroup.addView(makeDivider(activity));
             switchGroup.addView(makeSwitchRow(activity, "Show folder sizes", swSizes));
@@ -153,7 +155,6 @@ public final class ViewSortSheetHelper {
         cardList.setOnClickListener(v -> { viewState[0] = AppPrefs.VIEW_LIST; emit.run(); });
         cardGrid.setOnClickListener(v -> { viewState[0] = AppPrefs.VIEW_GRID; emit.run(); });
 
-        // Re-wire sort rows to emit live
         ((View) ckName.getParent()).setOnClickListener(v -> { sortKey[0] = 0; descending[0] = false; emit.run(); });
         ((View) ckDate.getParent()).setOnClickListener(v -> { sortKey[0] = 1; descending[0] = true; emit.run(); });
         ((View) ckSize.getParent()).setOnClickListener(v -> { sortKey[0] = 2; descending[0] = true; emit.run(); });
@@ -190,10 +191,17 @@ public final class ViewSortSheetHelper {
         return desc ? StorageEngine.SORT_NAME_DESC : StorageEngine.SORT_NAME_ASC;
     }
 
+    private static GradientDrawable tonalSurface(Activity a, int color, float radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(color);
+        gd.setCornerRadius(ThemeHelper.dp(a, radiusDp));
+        return gd;
+    }
+
     private static LinearLayout makeGroupCard(Activity a) {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_flagship_card);
+        card.setBackground(tonalSurface(a, a.getColor(R.color.fy_card), 28f));
         int padH = ThemeHelper.dp(a, 14);
         int padV = ThemeHelper.dp(a, 2);
         card.setPadding(padH, padV, padH, padV);
@@ -203,62 +211,62 @@ public final class ViewSortSheetHelper {
     private static TextView makeLabel(Activity a, String text, int topDp, int botDp) {
         TextView tv = new TextView(a);
         tv.setText(text);
-        tv.setTextColor(a.getColor(R.color.text_tertiary));
-        tv.setTextSize(10.5f);
-        tv.setLetterSpacing(0.14f);
+        tv.setTextColor(AccentPalette.getAccentColor(a));
+        tv.setTextSize(13f);
+        tv.setTypeface(FyUi.font(a, true));
+        tv.setPadding(ThemeHelper.dp(a, 6), 0, 0, 0);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = ThemeHelper.dp(a, topDp);
         lp.bottomMargin = ThemeHelper.dp(a, botDp);
+        lp.leftMargin = ThemeHelper.dp(a, 4);
         tv.setLayoutParams(lp);
         return tv;
     }
 
-    private static LinearLayout makeViewCard(Activity a, int iconRes, String label) {
-        LinearLayout card = new LinearLayout(a);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER);
-        card.setPadding(0, ThemeHelper.dp(a, 13), 0, ThemeHelper.dp(a, 13));
-        ThemeHelper.applyPressScale(card);
+    private static LinearLayout makeViewPill(Activity a, int iconRes, String label) {
+        LinearLayout pill = new LinearLayout(a);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER);
+        ThemeHelper.applyPressScale(pill);
 
         ImageView iv = new ImageView(a);
         iv.setImageResource(iconRes);
-        card.addView(iv, new LinearLayout.LayoutParams(ThemeHelper.dp(a, 20), ThemeHelper.dp(a, 20)));
+        pill.addView(iv, new LinearLayout.LayoutParams(ThemeHelper.dp(a, 18), ThemeHelper.dp(a, 18)));
 
         TextView tv = new TextView(a);
         tv.setText(label);
-        tv.setTextSize(12f);
+        tv.setTextSize(13.5f);
+        tv.setTypeface(null, Typeface.BOLD);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = ThemeHelper.dp(a, 7);
-        card.addView(tv, tlp);
-        return card;
+        tlp.leftMargin = ThemeHelper.dp(a, 8);
+        pill.addView(tv, tlp);
+        return pill;
     }
 
-    private static void styleViewCard(Activity a, LinearLayout card, boolean active) {
+    private static void styleViewPill(Activity a, LinearLayout pill, boolean active) {
         int accent = AccentPalette.getAccentColor(a);
-        if (active) {
-            ThemeHelper.tintAccentPill(card, accent, a);
-        } else {
-            card.setBackgroundResource(R.drawable.bg_flagship_card);
-        }
-        ImageView iv = (ImageView) card.getChildAt(0);
-        TextView tv = (TextView) card.getChildAt(1);
-        iv.setColorFilter(active ? accent : a.getColor(R.color.text_secondary));
-        tv.setTextColor(active ? accent : a.getColor(R.color.text_secondary));
+        int onAccent = AccentPalette.getOnAccentColor(a);
+        pill.setBackground(tonalSurface(a, active ? accent : a.getColor(R.color.fy_card), 22f));
+        ImageView iv = (ImageView) pill.getChildAt(0);
+        TextView tv = (TextView) pill.getChildAt(1);
+        int fg = active ? onAccent : a.getColor(R.color.text_secondary);
+        iv.setColorFilter(fg);
+        tv.setTextColor(fg);
     }
 
     private static LinearLayout makeSortRow(Activity a, String label, KoshCheckCircle ck, Runnable onClick) {
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, ThemeHelper.dp(a, 11), 0, ThemeHelper.dp(a, 11));
+        row.setPadding(0, ThemeHelper.dp(a, 10), 0, ThemeHelper.dp(a, 10));
         row.setOnClickListener(v -> onClick.run());
 
         TextView tv = new TextView(a);
         tv.setText(label);
         tv.setTextColor(a.getColor(R.color.text_primary));
-        tv.setTextSize(14f);
+        tv.setTextSize(13.5f);
         row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(ck);
         return row;
@@ -267,31 +275,47 @@ public final class ViewSortSheetHelper {
     private static TextView makeOrderPill(Activity a) {
         TextView tv = new TextView(a);
         tv.setGravity(Gravity.CENTER);
-        tv.setTextSize(12.5f);
+        tv.setTextSize(13f);
+        tv.setTypeface(null, Typeface.BOLD);
         ThemeHelper.applyPressScale(tv);
         return tv;
     }
 
     private static void styleOrderPill(Activity a, TextView tv, boolean active) {
         int accent = AccentPalette.getAccentColor(a);
-        if (active) {
-            ThemeHelper.tintAccentPill(tv, accent, a);
-            tv.setTextColor(accent);
-        } else {
-            tv.setBackgroundResource(R.drawable.bg_flagship_btn_tonal);
-            tv.setTextColor(a.getColor(R.color.text_secondary));
-        }
+        int onAccent = AccentPalette.getOnAccentColor(a);
+        tv.setBackground(tonalSurface(a, active ? accent : a.getColor(R.color.fy_card), 20f));
+        tv.setTextColor(active ? onAccent : a.getColor(R.color.text_secondary));
     }
 
     private static LinearLayout makeSwitchRow(Activity a, String label, KoshSwitch sw) {
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, ThemeHelper.dp(a, 11), 0, ThemeHelper.dp(a, 11));
+        row.setPadding(0, ThemeHelper.dp(a, 10), 0, ThemeHelper.dp(a, 10));
+        int badgeIcon = R.drawable.ic_fl_doc;
+        int catTone = com.filey.manager.util.FileyThemeEngine.CAT_DOWNLOADS;
+        if (label.toLowerCase().contains("folder")) {
+            badgeIcon = R.drawable.ic_fl_folder;
+            catTone = com.filey.manager.util.FileyThemeEngine.CAT_DOCUMENTS;
+        } else if (label.toLowerCase().contains("extension")) {
+            badgeIcon = R.drawable.ic_fl_info;
+            catTone = com.filey.manager.util.FileyThemeEngine.CAT_AUDIO;
+        }
+        int badgeBg = com.filey.manager.util.FileyThemeEngine.getCategoryBg(a, catTone);
+        int badgeFg = ThemeHelper.isNightActive(a)
+                ? android.graphics.Color.WHITE
+                : com.filey.manager.util.FileyThemeEngine.getCategoryFg(a, catTone);
+        ImageView badge = FyUi.iconBadge(a, badgeIcon, badgeFg, badgeBg, 38, 12f, 20);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ThemeHelper.dp(a, 38), ThemeHelper.dp(a, 38));
+        blp.rightMargin = ThemeHelper.dp(a, 12);
+        row.addView(badge, blp);
+
         TextView tv = new TextView(a);
         tv.setText(label);
         tv.setTextColor(a.getColor(R.color.text_primary));
-        tv.setTextSize(14f);
+        tv.setTextSize(15f);
+        tv.setTypeface(FyUi.font(a, true));
         row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(sw);
         row.setOnClickListener(v -> sw.toggle());
@@ -301,8 +325,9 @@ public final class ViewSortSheetHelper {
     private static View makeDivider(Activity a) {
         View d = new View(a);
         d.setBackgroundColor(a.getColor(R.color.divider));
+        d.setAlpha(0.45f);
         d.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ThemeHelper.dp(a, 1)));
+                LinearLayout.LayoutParams.MATCH_PARENT, 1));
         return d;
     }
 }

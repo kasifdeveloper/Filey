@@ -1,5 +1,7 @@
 package com.filey.manager.ui;
 
+import com.filey.manager.util.FileyThemeEngine;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,6 +24,7 @@ import com.filey.manager.ui.view.KoshBottomSheet;
 import com.filey.manager.util.FileRouter;
 import java.util.Collections;
 import com.filey.manager.R;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.engine.ZipEngine;
 import com.filey.manager.model.ZipEntryItem;
 import com.filey.manager.service.FileTaskService;
@@ -50,7 +53,8 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
     private String zipPath;
     private TextView tvTitle, tvSubtitle, tvEmpty, btnExtract, tvProgLabel;
     private View progressBanner;
-    private ProgressBar pbExtract;
+    private com.filey.manager.ui.view.WavyProgressView pbExtract;
+    private ImageView btnSelAllIcon;
     private ZipAdapter adapter;
 
     @Override
@@ -74,6 +78,10 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
         progressBanner = findViewById(R.id.zip_progress_banner);
         tvProgLabel = findViewById(R.id.tv_zip_progress_label);
         pbExtract = findViewById(R.id.pb_zip_extract);
+        if (pbExtract != null) {
+            pbExtract.setScrubbable(false);
+            pbExtract.setWaveActive(false);
+        }
         ListView lv = findViewById(R.id.lv_zip_entries);
 
         File f = new File(zipPath);
@@ -81,13 +89,20 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
         tvSubtitle.setText(FormatUtils.formatSize(f.length()));
 
         int accent = AccentPalette.getAccentColor(this);
+        int onAccent = AccentPalette.getOnAccentColor(this);
         if (btnExtract.getBackground() != null) {
             btnExtract.getBackground().mutate().setTint(accent);
         }
-        btnExtract.setTextColor(AccentPalette.getOnAccentColor(this));
+        btnExtract.setTextColor(onAccent);
+        ThemeHelper.setCenteredIconText(btnExtract, R.drawable.ic_lu_file_archive, onAccent, getString(R.string.action_extract_all), 18, 8);
+                View dockBottom = findViewById(R.id.dock_zip_bottom);
+        if (dockBottom != null) {
+            dockBottom.setBackground(FileyThemeEngine.rounded(this, AccentPalette.getHeroContainer(this), 36f));
+        }
 
         View btnBack = findViewById(R.id.btn_zip_back);
         View btnSelAll = findViewById(R.id.btn_zip_select_all);
+        if (btnSelAll instanceof ImageView) btnSelAllIcon = (ImageView) btnSelAll;
         View btnMore = findViewById(R.id.btn_zip_more);
         ThemeHelper.applyPressScale(btnBack);
         ThemeHelper.applyPressScale(btnSelAll);
@@ -113,13 +128,20 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
             adapter.toggleAll();
             updateExtractButton();
         });
-        findViewById(R.id.btn_zip_progress_cancel).setOnClickListener(v ->
-                FileTaskService.cancelCurrent(this));
+        TextView btnProgCancel = findViewById(R.id.btn_zip_progress_cancel);
+        if (btnProgCancel != null) {
+            btnProgCancel.setTextColor(accent);
+            ThemeHelper.applyPressScale(btnProgCancel);
+            btnProgCancel.setOnClickListener(v -> FileTaskService.cancelCurrent(this));
+        }
 
         btnExtract.setOnClickListener(v -> {
             List<String> sel = adapter.getSelected();
-            progressBanner.setVisibility(View.VISIBLE);
-            pbExtract.setProgress(0);
+            MotionSpec.slideInOpaqueFromTop(progressBanner, 56f, 180L);
+            if (pbExtract != null) {
+                pbExtract.setProgress(0f);
+                pbExtract.setWaveActive(true);
+            }
             tvProgLabel.setText("Extracting...");
             FileTaskService.startExtract(this, zipPath, sel);
         });
@@ -163,23 +185,31 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
 
     private void updateExtractButton() {
         int n = adapter.getSelectedCount();
+        int accent = AccentPalette.getAccentColor(this);
+        if (btnSelAllIcon != null) {
+            btnSelAllIcon.setColorFilter(n > 0 ? accent : getColor(R.color.text_primary));
+        }
         if (n > 0) {
-            btnExtract.setText(getString(R.string.action_extract_selected) + " (" + n + ")");
+            ThemeHelper.setCenteredIconText(btnExtract, R.drawable.ic_lu_file_archive, AccentPalette.getOnAccentColor(this), getString(R.string.action_extract_selected) + " (" + n + ")", 18, 8);
         } else {
-            btnExtract.setText(R.string.action_extract_all);
+            ThemeHelper.setCenteredIconText(btnExtract, R.drawable.ic_lu_file_archive, AccentPalette.getOnAccentColor(this), getString(R.string.action_extract_all), 18, 8);
         }
     }
 
     @Override
     public void onTaskProgress(String label, int percent) {
-        progressBanner.setVisibility(View.VISIBLE);
+        if (progressBanner.getVisibility() != View.VISIBLE) MotionSpec.slideInOpaqueFromTop(progressBanner, 56f, 180L);
         tvProgLabel.setText(label);
-        pbExtract.setProgress(percent);
+        if (pbExtract != null) {
+            pbExtract.setWaveActive(true);
+            pbExtract.setProgress(Math.max(0f, Math.min(1f, percent / 100f)));
+        }
     }
 
     @Override
     public void onTaskFinished(boolean success, String message) {
-        progressBanner.setVisibility(View.GONE);
+        if (pbExtract != null) pbExtract.setWaveActive(false);
+        MotionSpec.slideOutOpaqueToTop(progressBanner, 56f, 160L);
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
@@ -189,10 +219,12 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
         final ImageView check;
         final TextView name;
         final TextView meta;
+        final View divider;
         final GradientDrawable badgeBg;
         final GradientDrawable checkBg;
+        final GradientDrawable rowBg;
         int lastBadgeTint = 0;
-        int lastSelState = -1;
+        int lastCardState = -1;
 
         ZipHolder(View cv, int dp12, int dp1, int accent, boolean isNight) {
             this.badge = cv.findViewById(R.id.badge_file_icon);
@@ -203,6 +235,9 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
             View more = cv.findViewById(R.id.btn_file_more);
             this.name = cv.findViewById(R.id.tv_file_name);
             this.meta = cv.findViewById(R.id.tv_file_meta);
+            this.divider = cv.findViewById(R.id.v_row_divider);
+            this.rowBg = new GradientDrawable();
+            this.rowBg.setShape(GradientDrawable.RECTANGLE);
 
             if (thumb != null) thumb.setVisibility(View.GONE);
             if (this.icon != null) this.icon.setVisibility(View.VISIBLE);
@@ -243,19 +278,19 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
     private int resolveEntryIcon(String name) {
         String l = name != null ? name.toLowerCase(Locale.US) : "";
         if (l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".png") || l.endsWith(".webp") || l.endsWith(".gif") || l.endsWith(".heic") || l.endsWith(".bmp")) {
-            return R.drawable.ic_kosh_image;
+            return R.drawable.ic_fl_image;
         }
         if (l.endsWith(".mp4") || l.endsWith(".mkv") || l.endsWith(".webm") || l.endsWith(".avi") || l.endsWith(".mov") || l.endsWith(".3gp")) {
-            return R.drawable.ic_kosh_film;
+            return R.drawable.ic_fl_video;
         }
         if (l.endsWith(".mp3") || l.endsWith(".m4a") || l.endsWith(".wav") || l.endsWith(".ogg") || l.endsWith(".flac") || l.endsWith(".aac") || l.endsWith(".opus")) {
-            return R.drawable.ic_kosh_music;
+            return R.drawable.ic_fl_music;
         }
-        if (l.endsWith(".apk")) return R.drawable.ic_kosh_apk;
+        if (l.endsWith(".apk")) return R.drawable.ic_fl_apk;
         if (l.endsWith(".zip") || l.endsWith(".rar") || l.endsWith(".7z") || l.endsWith(".tar") || l.endsWith(".gz")) {
-            return R.drawable.ic_kosh_archive;
+            return R.drawable.ic_fl_zip;
         }
-        return R.drawable.ic_kosh_file;
+        return R.drawable.ic_fl_doc;
     }
 
     private int resolveEntryTint(String name) {
@@ -290,19 +325,19 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
 
         List<FileActionMenuHelper.SheetAction> actions = Arrays.asList(
                 new FileActionMenuHelper.SheetAction(
-                        R.drawable.ic_kosh_eye,
-                        "Preview / Open",
+                        R.drawable.ic_lu_eye,
+                        "Preview",
                         accent,
                         false,
                         () -> previewSingleEntry(entry, baseName)),
                 new FileActionMenuHelper.SheetAction(
-                        R.drawable.ic_kosh_download,
-                        "Extract here",
+                        R.drawable.ic_fl_download,
+                        "Extract",
                         this.getColor(R.color.kosh_sage),
                         false,
                         () -> extractSingleEntryToParent(entry, baseName)),
                 new FileActionMenuHelper.SheetAction(
-                        R.drawable.ic_kosh_check,
+                        R.drawable.ic_fl_check,
                         selected ? "Deselect" : "Select",
                         selected ? this.getColor(R.color.kosh_brass) : 0,
                         false,
@@ -311,7 +346,7 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
                             updateExtractButton();
                         }),
                 new FileActionMenuHelper.SheetAction(
-                        R.drawable.ic_kosh_info,
+                        R.drawable.ic_fl_info,
                         "Details",
                         0,
                         false,
@@ -378,10 +413,21 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
         private final LayoutInflater inflater = LayoutInflater.from(ZipViewerActivity.this);
         private final int dp1 = ThemeHelper.dp(ZipViewerActivity.this, 1f);
         private final int dp12 = ThemeHelper.dp(ZipViewerActivity.this, 12f);
+        private final float r20 = ThemeHelper.dp(ZipViewerActivity.this, 20f);
         private final int accent = AccentPalette.getAccentColor(ZipViewerActivity.this);
         private final boolean isNight = ThemeHelper.isNightActive(ZipViewerActivity.this);
+        private final int cardColor = getColor(R.color.fy_card);
+        private final int selCardColor = blendArgb(cardColor, accent, isNight ? 0.18f : 0.12f);
         private final int fillAlpha = isNight ? 38 : 28;
         private final int rimAlpha = isNight ? 68 : 48;
+
+        private int blendArgb(int base, int overlay, float ratio) {
+            float inv = 1f - ratio;
+            int r = Math.round(((base >> 16) & 0xFF) * inv + ((overlay >> 16) & 0xFF) * ratio);
+            int g = Math.round(((base >> 8) & 0xFF) * inv + ((overlay >> 8) & 0xFF) * ratio);
+            int b = Math.round((base & 0xFF) * inv + (overlay & 0xFF) * ratio);
+            return 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
 
         void setItems(List<ZipEntryItem> list) {
             items.clear();
@@ -447,11 +493,20 @@ public class ZipViewerActivity extends BaseFileyActivity implements FileTaskServ
             if (h.meta != null) {
                 h.meta.setText(item.isDirectory ? item.entryName : FormatUtils.formatSize(item.size) + " · " + item.entryName);
             }
-            int selState = isSel ? 1 : 0;
-            if (h.lastSelState != selState) {
-                h.lastSelState = selState;
+            int total = items.size();
+            int posType = (total <= 1) ? 0 : (pos == 0 ? 1 : (pos == total - 1 ? 3 : 2));
+            int cardState = (posType << 1) | (isSel ? 1 : 0);
+            if (h.lastCardState != cardState) {
+                h.lastCardState = cardState;
                 if (h.check != null) h.check.setVisibility(isSel ? View.VISIBLE : View.GONE);
-                cv.setBackgroundResource(isSel ? R.drawable.bg_selected_row : R.drawable.bg_flagship_card);
+                float topR = (posType == 0 || posType == 1) ? r20 : 0f;
+                float botR = (posType == 0 || posType == 3) ? r20 : 0f;
+                h.rowBg.setCornerRadii(new float[]{topR, topR, topR, topR, botR, botR, botR, botR});
+                h.rowBg.setColor(isSel ? selCardColor : cardColor);
+                cv.setBackground(h.rowBg);
+                if (h.divider != null) {
+                    h.divider.setVisibility((posType == 1 || posType == 2) ? View.VISIBLE : View.GONE);
+                }
             }
             return cv;
         }

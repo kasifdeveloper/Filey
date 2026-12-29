@@ -13,7 +13,9 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.view.Gravity;
+import android.view.WindowInsetsController;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -43,7 +45,7 @@ public final class CleanCelebrationDialog {
     public static void show(Activity activity, long freedBytes, Runnable onDismiss) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
-        Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(true);
 
@@ -61,18 +63,22 @@ public final class CleanCelebrationDialog {
         root.addView(canvasView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Top-left close button
+        // Top-left 48dp circular theme-aware close button (crisp in both Light & Dark themes)
         ImageView btnClose = new ImageView(activity);
-        btnClose.setBackgroundResource(R.drawable.bg_kosh_icon_btn);
-        int cPad = ThemeHelper.dp(activity, 9);
+        GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(activity.getColor(R.color.fy_card));
+        closeBg.setStroke(ThemeHelper.dp(activity, 1), activity.getColor(R.color.surface_rim));
+        btnClose.setBackground(closeBg);
+        int cPad = ThemeHelper.dp(activity, 13);
         btnClose.setPadding(cPad, cPad, cPad, cPad);
-        btnClose.setImageResource(R.drawable.ic_kosh_close);
+        btnClose.setImageResource(R.drawable.ic_fl_close);
         btnClose.setColorFilter(textPrimary);
         ThemeHelper.applyPressScale(btnClose);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
-                ThemeHelper.dp(activity, 40), ThemeHelper.dp(activity, 40), Gravity.TOP | Gravity.START);
-        clp.leftMargin = ThemeHelper.dp(activity, 16);
-        clp.topMargin = ThemeHelper.dp(activity, 44);
+                ThemeHelper.dp(activity, 48), ThemeHelper.dp(activity, 48), Gravity.TOP | Gravity.START);
+        clp.leftMargin = ThemeHelper.dp(activity, 20);
+        clp.topMargin = ThemeHelper.dp(activity, 16);
         root.addView(btnClose, clp);
 
         // Center hero content (sparkle emblem + animated size + subtitle)
@@ -82,26 +88,26 @@ public final class CleanCelebrationDialog {
         int padH = ThemeHelper.dp(activity, 28);
         center.setPadding(padH, 0, padH, ThemeHelper.dp(activity, 64));
 
+        // HTML 108dp 38dp-radius #00504E Dual-Tone Squircle Emblem
         FrameLayout emblem = new FrameLayout(activity);
         GradientDrawable embBg = new GradientDrawable();
-        embBg.setShape(GradientDrawable.OVAL);
-        embBg.setColor((accent & 0x00FFFFFF) | 0x26000000);
-        embBg.setStroke(ThemeHelper.dp(activity, 1.5f), (accent & 0x00FFFFFF) | 0x88000000);
+        embBg.setCornerRadius(ThemeHelper.dp(activity, 38));
+        embBg.setColor(com.filey.manager.util.AccentPalette.getHeroContainer(activity));
         emblem.setBackground(embBg);
 
         ImageView ivSpark = new ImageView(activity);
-        ivSpark.setImageResource(R.drawable.ic_kosh_clean);
-        ivSpark.setColorFilter(accent);
+        ivSpark.setImageResource(R.drawable.ic_fl_clean);
         emblem.addView(ivSpark, new FrameLayout.LayoutParams(
-                ThemeHelper.dp(activity, 34), ThemeHelper.dp(activity, 34), Gravity.CENTER));
+                ThemeHelper.dp(activity, 48), ThemeHelper.dp(activity, 48), Gravity.CENTER));
         center.addView(emblem, new LinearLayout.LayoutParams(
-                ThemeHelper.dp(activity, 74), ThemeHelper.dp(activity, 74)));
+                ThemeHelper.dp(activity, 108), ThemeHelper.dp(activity, 108)));
 
         TextView tvAmount = new TextView(activity);
         tvAmount.setText(freedBytes > 0L ? "0 B" : "All clean");
         tvAmount.setTextColor(textPrimary);
-        tvAmount.setTextSize(38f);
-        tvAmount.setTypeface(Typeface.DEFAULT_BOLD);
+        tvAmount.setTextSize(46f);
+        tvAmount.setFontFeatureSettings("tnum");
+        tvAmount.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tvAmount.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -111,42 +117,86 @@ public final class CleanCelebrationDialog {
         TextView tvSub = new TextView(activity);
         tvSub.setText("Junk files cleaned");
         tvSub.setTextColor(textSecondary);
-        tvSub.setTextSize(16f);
+        tvSub.setTextSize(14.5f);
+        tvSub.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         tvSub.setGravity(Gravity.CENTER);
+        GradientDrawable subBg = new GradientDrawable();
+        subBg.setColor(activity.getColor(R.color.fy_pill));
+        subBg.setCornerRadius(ThemeHelper.dp(activity, 18));
+        tvSub.setBackground(subBg);
+        tvSub.setPadding(ThemeHelper.dp(activity, 16), ThemeHelper.dp(activity, 8),
+                ThemeHelper.dp(activity, 16), ThemeHelper.dp(activity, 8));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = ThemeHelper.dp(activity, 8);
+        slp.topMargin = ThemeHelper.dp(activity, 12);
         center.addView(tvSub, slp);
 
         root.addView(center, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
-        // Bottom Done pill
-        TextView btnDone = new TextView(activity);
-        btnDone.setText("Done");
-        btnDone.setTextColor(onAccent);
-        btnDone.setTextSize(15f);
-        btnDone.setTypeface(Typeface.DEFAULT_BOLD);
+        // Bottom 56dp Expressive Done Pill synced to active AccentPalette / Wallpaper theme
+        LinearLayout btnDone = new LinearLayout(activity);
+        btnDone.setOrientation(LinearLayout.HORIZONTAL);
         btnDone.setGravity(Gravity.CENTER);
         GradientDrawable doneBg = new GradientDrawable();
         doneBg.setColor(accent);
-        doneBg.setCornerRadius(ThemeHelper.dp(activity, 24));
+        doneBg.setCornerRadius(ThemeHelper.dp(activity, 28));
         btnDone.setBackground(doneBg);
+        int doneFg = onAccent;
+        ImageView ivDone = new ImageView(activity);
+        ivDone.setImageResource(R.drawable.ic_fl_check);
+        ivDone.setColorFilter(doneFg);
+        LinearLayout.LayoutParams diLp = new LinearLayout.LayoutParams(
+                ThemeHelper.dp(activity, 20), ThemeHelper.dp(activity, 20));
+        diLp.rightMargin = ThemeHelper.dp(activity, 8);
+        btnDone.addView(ivDone, diLp);
+
+        TextView tvDone = new TextView(activity);
+        tvDone.setText("Done");
+        tvDone.setTextColor(doneFg);
+        tvDone.setTextSize(15.5f);
+        tvDone.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnDone.addView(tvDone);
         ThemeHelper.applyPressScale(btnDone);
         FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
-                ThemeHelper.dp(activity, 200), ThemeHelper.dp(activity, 48), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        dlp.bottomMargin = ThemeHelper.dp(activity, 44);
+                ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 56), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        dlp.leftMargin = ThemeHelper.dp(activity, 24);
+        dlp.rightMargin = ThemeHelper.dp(activity, 24);
+        dlp.bottomMargin = ThemeHelper.dp(activity, 38);
         root.addView(btnDone, dlp);
 
         dialog.setContentView(root);
 
+        boolean night = ThemeHelper.isNightActive(activity);
         Window w = dialog.getWindow();
         if (w != null) {
+            w.setWindowAnimations(0);
             w.setBackgroundDrawable(new ColorDrawable(bgPrimary));
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
             w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             w.setStatusBarColor(bgPrimary);
             w.setNavigationBarColor(activity.getColor(R.color.bg_surface));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                w.setAttributes(lp);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                w.setDecorFitsSystemWindows(true);
+                WindowInsetsController wic = w.getInsetsController();
+                if (wic != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    wic.setSystemBarsAppearance(night ? 0 : mask, mask);
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !night) {
+                int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+                w.getDecorView().setSystemUiVisibility(flags);
+            }
         }
 
         // Count-up animator (0 -> freedBytes)
@@ -184,7 +234,9 @@ public final class CleanCelebrationDialog {
         btnDone.setAlpha(0f);
         btnDone.setTranslationY(ThemeHelper.dp(activity, 18));
 
+        root.setAlpha(0f);
         dialog.show();
+        root.animate().alpha(1f).setDuration(240L).start();
         canvasView.startAnim();
         if (countAnim != null) countAnim.start();
 
@@ -214,6 +266,9 @@ public final class CleanCelebrationDialog {
         private final Paint sparkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path wavePath = new Path();
         private final Path rimPath = new Path();
+        private final Path starPath = new Path();
+        private LinearGradient cachedWaveShader;
+        private int cachedWaveW = -1, cachedWaveH = -1;
 
         private final int accent;
         private final int surfaceColor;
@@ -313,11 +368,16 @@ public final class CleanCelebrationDialog {
             wavePath.lineTo(0, h);
             wavePath.close();
 
-            wavePaint.setShader(new LinearGradient(
-                    0, waveTop - 24f * dp, 0, h,
-                    (accent & 0x00FFFFFF) | 0x24000000,
-                    surfaceColor,
-                    Shader.TileMode.CLAMP));
+            if (cachedWaveShader == null || cachedWaveW != w || cachedWaveH != h) {
+                cachedWaveW = (int) w;
+                cachedWaveH = (int) h;
+                cachedWaveShader = new LinearGradient(
+                        0, waveTop - 24f * dp, 0, h,
+                        (accent & 0x00FFFFFF) | 0x24000000,
+                        surfaceColor,
+                        Shader.TileMode.CLAMP);
+            }
+            wavePaint.setShader(cachedWaveShader);
             canvas.drawPath(wavePath, wavePaint);
 
             rimPath.reset();
@@ -366,14 +426,14 @@ public final class CleanCelebrationDialog {
                 sparkPaint.setColor((col & 0x00FFFFFF) | (alpha << 24));
 
                 float scaled = rad * (0.75f + 0.35f * pulse);
-                Path star = new Path();
-                star.moveTo(sx, sy - scaled * 1.4f);
-                star.quadTo(sx, sy, sx + scaled * 1.4f, sy);
-                star.quadTo(sx, sy, sx, sy + scaled * 1.4f);
-                star.quadTo(sx, sy, sx - scaled * 1.4f, sy);
-                star.quadTo(sx, sy, sx, sy - scaled * 1.4f);
-                star.close();
-                canvas.drawPath(star, sparkPaint);
+                starPath.rewind();
+                starPath.moveTo(sx, sy - scaled * 1.4f);
+                starPath.quadTo(sx, sy, sx + scaled * 1.4f, sy);
+                starPath.quadTo(sx, sy, sx, sy + scaled * 1.4f);
+                starPath.quadTo(sx, sy, sx - scaled * 1.4f, sy);
+                starPath.quadTo(sx, sy, sx, sy - scaled * 1.4f);
+                starPath.close();
+                canvas.drawPath(starPath, sparkPaint);
             }
         }
     }

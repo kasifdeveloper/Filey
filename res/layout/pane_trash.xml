@@ -1,244 +1,78 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg_primary"
-    android:fitsSystemWindows="true"
-    android:orientation="vertical">
+<?xml version='1.0' encoding='utf-8'?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_fy_edge_root"><LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
 
-    <!-- Compact Flagship AppBar (52dp) -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingEnd="14dp">
+    
+    <LinearLayout android:layout_width="match_parent" android:layout_height="62dp" android:background="@color/fy_card" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="12dp">
 
-        <FrameLayout
-            android:id="@+id/btn_trash_back"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_kosh_icon_btn">
+        <FrameLayout android:id="@+id/btn_trash_back" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_fy_top_btn_13" android:clickable="true" android:focusable="true">
 
-            <ImageView
-                android:id="@+id/iv_trash_back"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_arrow_l"
-                android:tint="@color/text_primary" />
+            <ImageView android:id="@+id/iv_trash_back" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_fl_back" android:tint="@color/text_primary" />
         </FrameLayout>
 
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_marginEnd="8dp" android:layout_weight="1" android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tv_trash_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:singleLine="true"
-                android:text="Trash"
-                android:textColor="@color/text_primary"
-                android:textSize="18.5sp" />
+            <TextView android:id="@+id/tv_trash_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/exo2" android:maxLines="1" android:text="Trash" android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/tv_trash_sub"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFeatureSettings="tnum"
-                android:singleLine="true"
-                android:text=""
-                android:textColor="@color/text_secondary"
-                android:textSize="11.5sp" />
+            <TextView android:id="@+id/tv_trash_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/exo2_regular" android:maxLines="1" android:text="0 items" android:textColor="@color/text_secondary" android:textSize="11.5sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/btn_trash_select_toggle"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:background="@drawable/bg_flagship_pill"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center"
-            android:paddingStart="13dp"
-            android:paddingEnd="13dp"
-            android:text="Select"
-            android:textColor="@color/text_primary"
-            android:textSize="12sp"
-            android:visibility="gone" />
+        <ImageView android:id="@+id/btn_trash_select_toggle" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_fy_top_btn_13" android:clickable="true" android:contentDescription="Select" android:focusable="true" android:padding="10dp" android:src="@drawable/ic_lu_select_all" android:tint="@color/text_primary" />
     </LinearLayout>
 
-    <!-- Soft Rounded Flagship Sheet Body -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="2dp"
-        android:layout_weight="1"
-        android:background="@drawable/bg_flagship_sheet_top"
-        android:orientation="vertical">
+    
+    <com.filey.manager.ui.view.RoundedSheetContainer android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="0dp"><LinearLayout android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginBottom="8dp" android:background="@drawable/bg_fy_pill_20" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="10dp" android:id="@+id/card_trash_notice">
 
-        <!-- Sticky All-Items Selection Bar -->
-        <LinearLayout
-            android:id="@+id/bar_trash_select_all"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
-            android:visibility="gone">
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginEnd="10dp" android:src="@drawable/ic_fl_info" android:tint="@color/fy_accent" />
 
-            <com.filey.manager.ui.view.KoshCheckCircle
-                android:id="@+id/chk_trash_all"
-                android:layout_width="22dp"
-                android:layout_height="22dp" />
-
-            <TextView
-                android:id="@+id/tv_trash_all_label"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_weight="1"
-                android:fontFamily="sans-serif-medium"
-                android:text="All items"
-                android:textColor="@color/text_primary"
-                android:textSize="13.5sp" />
-
-            <TextView
-                android:id="@+id/tv_trash_all_meta"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFeatureSettings="tnum"
-                android:textColor="@color/text_tertiary"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <View
-            android:id="@+id/div_trash_select_all"
-            android:layout_width="match_parent"
-            android:layout_height="0.7dp"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:background="@color/divider"
-            android:visibility="gone" />
-        <!-- Recycled ListView + Empty State -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <ListView
-                android:id="@+id/lv_trash_items"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:divider="@android:color/transparent"
-                android:dividerHeight="0dp"
-                android:listSelector="@android:color/transparent"
-                android:overScrollMode="ifContentScrolls"
-                android:paddingStart="14dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="16dp"
-                android:scrollbars="none" />
-
-            <LinearLayout
-                android:id="@+id/box_trash_empty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:paddingBottom="32dp"
-                android:visibility="gone">
-
-                <FrameLayout
-                    android:id="@+id/badge_trash_empty"
-                    android:layout_width="58dp"
-                    android:layout_height="58dp"
-                    android:background="@drawable/bg_flagship_icon_badge">
-
-                    <ImageView
-                        android:id="@+id/iv_trash_empty"
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_kosh_trash"
-                        android:tint="@color/text_secondary" />
-                </FrameLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Trash is empty"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp" />
-
-
-            </LinearLayout>
-        </FrameLayout>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/exo2_regular" android:text="Files are deleted for good after 30 days" android:textColor="@color/text_primary" android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Docked Bottom Action Bar -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_flagship_sheet"
-        android:paddingStart="16dp"
-        android:paddingTop="11dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="14dp">
+    
+    
+    <HorizontalScrollView android:id="@+id/hsv_trash_chips" android:layout_width="match_parent" android:layout_height="wrap_content" android:clipChildren="false" android:clipToPadding="false" android:paddingStart="0dp" android:paddingTop="2dp" android:paddingEnd="0dp" android:paddingBottom="10dp" android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/btn_trash_empty_all"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_kosh_btn_danger_ghost"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center"
-            android:text="Empty trash"
-            android:textColor="@color/kosh_brick"
-            android:textSize="14sp" />
+        <LinearLayout android:id="@+id/trash_chips_container" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" />
+    </HorizontalScrollView>
 
-        <LinearLayout
-            android:id="@+id/bar_trash_multi_actions"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:visibility="gone">
+    <LinearLayout android:id="@+id/bar_trash_select_all" android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" android:visibility="gone">
 
-            <TextView
-                android:id="@+id/btn_trash_restore_sel"
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_flagship_btn_pill"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:text="Restore"
-                android:textColor="@color/text_on_accent"
-                android:textSize="13.5sp" />
+        <com.filey.manager.ui.view.KoshCheckCircle android:id="@+id/chk_trash_all" android:layout_width="24dp" android:layout_height="24dp" />
 
-            <TextView
-                android:id="@+id/btn_trash_delete_sel"
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_kosh_btn_danger_ghost"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:text="Delete forever"
-                android:textColor="@color/kosh_brick"
-                android:textSize="13.5sp" />
+        <TextView android:id="@+id/tv_trash_all_label" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:fontFamily="@font/exo2" android:text="" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+
+        <TextView android:id="@+id/tv_trash_all_meta" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/exo2_regular" android:textColor="@color/text_secondary" android:textSize="12sp" />
+    </LinearLayout>
+
+    <View android:id="@+id/div_trash_select_all" android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:visibility="gone" />
+
+    
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+
+        <ListView android:id="@+id/lv_trash_items" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:divider="@android:color/transparent" android:dividerHeight="4dp" android:overScrollMode="never" android:paddingStart="8dp" android:paddingTop="10dp" android:paddingEnd="8dp" android:paddingBottom="112dp" android:scrollbars="none" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" />
+
+        <com.filey.manager.ui.CategoryFastScroller android:id="@+id/trash_fast_scroller" android:layout_width="match_parent" android:layout_height="match_parent" />
+
+        <LinearLayout android:id="@+id/box_trash_empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:orientation="vertical" android:visibility="gone">
+
+            <FrameLayout android:id="@+id/badge_trash_empty" android:layout_width="76dp" android:layout_height="76dp" android:background="@drawable/bg_fy_card_28">
+
+                <ImageView android:id="@+id/iv_trash_empty" android:layout_width="34dp" android:layout_height="40dp" android:layout_gravity="center" android:src="@drawable/ic_fl_trash" android:tint="@color/text_secondary" />
+            </FrameLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:fontFamily="@font/exo2_semibold" android:text="Trash is empty" android:textColor="@color/text_primary" android:textSize="16sp" />
         </LinearLayout>
     </FrameLayout>
-</LinearLayout>
+
+    
+    </com.filey.manager.ui.view.RoundedSheetContainer></LinearLayout><FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingTop="8dp" android:paddingEnd="8dp" android:paddingBottom="22dp" android:layout_gravity="bottom">
+
+        <TextView android:id="@+id/btn_trash_empty_all" android:layout_width="match_parent" android:layout_height="56dp" android:background="@drawable/bg_fy_danger_pill_26" android:clickable="true" android:focusable="true" android:fontFamily="@font/exo2_semibold" android:gravity="center" android:text="Empty trash" android:textColor="@color/text_primary" android:textSize="14sp" android:paddingStart="10dp" android:paddingEnd="10dp" />
+
+        <LinearLayout android:id="@+id/bar_trash_multi_actions" android:layout_width="match_parent" android:layout_height="58dp" android:orientation="horizontal" android:visibility="gone">
+
+            <TextView android:id="@+id/btn_trash_restore_sel" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/bg_fy_hero_btn_bright" android:clickable="true" android:focusable="true" android:fontFamily="@font/exo2_semibold" android:gravity="center" android:text="Restore" android:textColor="@color/fy_on_accent_deep" android:textSize="14sp" />
+
+            <TextView android:id="@+id/btn_trash_delete_sel" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@drawable/bg_fy_danger_pill_26" android:clickable="true" android:focusable="true" android:fontFamily="@font/exo2_semibold" android:gravity="center" android:text="Delete forever" android:textColor="@color/text_primary" android:textSize="14sp" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

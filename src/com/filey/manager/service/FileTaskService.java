@@ -438,7 +438,7 @@ public class FileTaskService extends Service {
         Notification.Builder b = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        return b.setSmallIcon(R.drawable.ic_kosh_archive)
+        return b.setSmallIcon(R.drawable.ic_fl_zip)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(text)
                 .setProgress(100, percent, percent == 0)

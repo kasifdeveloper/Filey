@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="@color/fy_wp_shell" android:pathData="M24,35C24,31.13 27.13,28 31,28H45.5C47.5,28 49.4,28.95 50.6,30.55L53.8,34.8H77C80.87,34.8 84,37.93 84,41.8V73C84,76.87 80.87,80 77,80H31C27.13,80 24,76.87 24,73V35Z" />
+    <path android:fillColor="@color/fy_wp_sheet" android:pathData="M30.5,41.5C30.5,39.01 32.51,37 35,37H73C75.49,37 77.5,39.01 77.5,41.5V54H30.5V41.5Z" />
+    <path android:fillColor="@color/fy_wp_bar" android:pathData="M37,41.8H55C55.83,41.8 56.5,42.47 56.5,43.3C56.5,44.13 55.83,44.8 55,44.8H37C36.17,44.8 35.5,44.13 35.5,43.3C35.5,42.47 36.17,41.8 37,41.8Z" />
+    <path android:fillColor="@color/fy_wp_lfg_front" android:pathData="M24,51.2C24,47.33 27.13,44.2 31,44.2H77C80.87,44.2 84,47.33 84,51.2V73C84,76.87 80.87,80 77,80H31C27.13,80 24,76.87 24,73V51.2Z" />
+    <path android:fillAlpha="0.55" android:fillColor="@color/fy_wp_sheet" android:pathData="M31,44.2H77C79.4,44.2 81.5,45.4 82.7,47.2C81.5,46.25 79.9,45.7 78,45.7H30C28.1,45.7 26.5,46.25 25.3,47.2C26.5,45.4 28.6,44.2 31,44.2Z" />
+    <path android:fillColor="@color/fy_wp_lfg_glyph" android:pathData="M36,54.2C36,53.1 36.9,52.2 38,52.2H54C55.1,52.2 56,53.1 56,54.2C56,55.3 55.1,56.2 54,56.2H40.5V60.8H50.2C51.3,60.8 52.2,61.7 52.2,62.8C52.2,63.9 51.3,64.8 50.2,64.8H40.5V70.5C40.5,71.6 39.6,72.5 38.5,72.5H38C36.9,72.5 36,71.6 36,70.5V54.2Z" />
+    <path android:fillAlpha="0.32" android:fillColor="@color/fy_wp_lfg_glyph" android:pathData="M70,62.8A3.6,3.6 0 1,1 62.8,62.8A3.6,3.6 0 1,1 70,62.8Z" />
+</vector>

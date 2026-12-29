@@ -82,9 +82,15 @@ public class VaultStore extends SQLiteOpenHelper {
         public final long size;
         public final String mimeType;
         public final long addedAt;
+        public final long origModified;
 
         public VaultItem(long id, String originalPath, String vaultFile,
                          String name, long size, String mimeType, long addedAt) {
+            this(id, originalPath, vaultFile, name, size, mimeType, addedAt, 0L);
+        }
+
+        public VaultItem(long id, String originalPath, String vaultFile,
+                         String name, long size, String mimeType, long addedAt, long origModified) {
             this.id = id;
             this.originalPath = originalPath;
             this.vaultFile = vaultFile;
@@ -92,6 +98,7 @@ public class VaultStore extends SQLiteOpenHelper {
             this.size = size;
             this.mimeType = mimeType;
             this.addedAt = addedAt;
+            this.origModified = origModified;
         }
     }
 
@@ -106,7 +113,7 @@ public class VaultStore extends SQLiteOpenHelper {
     }
 
     private static final String DB_NAME = "filey_vault.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
     private static final String TABLE = "vault_items";
     private static final String PREFS = "filey_vault_prefs";
     private static final String KEY_PIN_HASH = "pin_hash";
@@ -154,11 +161,18 @@ public class VaultStore extends SQLiteOpenHelper {
                 + "name TEXT NOT NULL, "
                 + "size INTEGER NOT NULL, "
                 + "mime TEXT, "
-                + "added_at INTEGER NOT NULL)");
+                + "added_at INTEGER NOT NULL, "
+                + "orig_modified INTEGER NOT NULL DEFAULT 0)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
+    public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) {
+            try {
+                db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN orig_modified INTEGER NOT NULL DEFAULT 0");
+            } catch (Throwable ignored) {}
+        }
+    }
 
     public boolean hasPin() {
         SharedPreferences sp = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -438,6 +452,7 @@ public class VaultStore extends SQLiteOpenHelper {
                 long fileLen = Math.max(0L, src.length());
                 long bytesBefore = doneBytes[0];
                 String mime = FormatUtils.guessMimeType(name);
+                long origMod = src.lastModified();
                 File dst = new File(getVaultDir(), UUID.randomUUID().toString() + ".fv");
                 try {
                     encryptFileV3(src, dst, dek, cancelFlag, delta -> {
@@ -465,7 +480,9 @@ public class VaultStore extends SQLiteOpenHelper {
                 cv.put("name", name);
                 cv.put("size", fileLen);
                 cv.put("mime", mime);
-                cv.put("added_at", System.currentTimeMillis());
+                long now = System.currentTimeMillis();
+                cv.put("added_at", now);
+                cv.put("orig_modified", origMod > 0L ? origMod : now);
                 getWritableDatabase().insert(TABLE, null, cv);
 
                 src.delete();
@@ -539,7 +556,9 @@ public class VaultStore extends SQLiteOpenHelper {
                     || lowerName.endsWith(".mp4") || lowerName.endsWith(".mkv")
                     || lowerName.endsWith(".mov") || lowerName.endsWith(".webm")
                     || lowerName.endsWith(".3gp");
-            if (!isImg && !isVid && !isPdf) return null;
+            boolean isApk = "application/vnd.android.package-archive".equals(mime)
+                    || lowerName.endsWith(".apk");
+            if (!isImg && !isVid && !isPdf && !isApk) return null;
             File encFile = new File(item.vaultFile);
             if (!encFile.exists()) return null;
 
@@ -586,10 +605,11 @@ public class VaultStore extends SQLiteOpenHelper {
             int dot = lowerName.lastIndexOf('.');
             if (dot >= 0 && lowerName.length() - dot <= 6) ext = lowerName.substring(dot);
             File tmp = new File(getThumbTmpDir(), "tgen_" + item.id + "_" + System.nanoTime() + ext);
-            String effectiveMime = isPdf ? "application/pdf" : (isImg ? "image/jpeg" : "video/mp4");
+            String effectiveMime = isApk ? "application/vnd.android.package-archive"
+                    : (isPdf ? "application/pdf" : (isImg ? "image/jpeg" : "video/mp4"));
             try {
                 decryptFileAuto(encFile, tmp, dek, kek, null);
-                return createAndSaveEncryptedThumb(tmp, effectiveMime, thumbFile, dek, true);
+                return createAndSaveEncryptedThumb(appCtx, tmp, effectiveMime, thumbFile, dek, true);
             } finally {
                 if (tmp.exists()) tmp.delete();
             }
@@ -621,6 +641,8 @@ public class VaultStore extends SQLiteOpenHelper {
         int processed = 0;
         int unlocked = 0;
         List<String> toScan = new ArrayList<>();
+        final java.util.Map<String, Long> restoredTsMap = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.Set<String> restoredDirs = new java.util.HashSet<>();
         try {
             SecretKey dek = getOrCreateDek();
             SecretKey kek = getOrCreateKey();
@@ -668,21 +690,74 @@ public class VaultStore extends SQLiteOpenHelper {
                     break;
                 }
                 doneBytes[0] = bytesBefore + itemSize;
+                long restoreTs = item.origModified > 0L ? item.origModified : item.addedAt;
+                if (restoreTs > 0L) {
+                    applyRestoredTimestamp(dst, restoreTs);
+                }
                 enc.delete();
                 if (thumb.exists()) thumb.delete();
                 getWritableDatabase().delete(TABLE, "id=?", new String[]{String.valueOf(item.id)});
                 FileIndexDb.get(appCtx).upsertFileAsync(dst);
-                toScan.add(dst.getAbsolutePath());
+                String restoredPath = dst.getAbsolutePath();
+                toScan.add(restoredPath);
+                if (restoreTs > 0L) restoredTsMap.put(restoredPath, restoreTs);
+                if (dst.getParent() != null) restoredDirs.add(dst.getParent());
                 unlocked++;
                 processed++;
                 if (cb != null) cb.onProgress(doneBytes[0], finalTotalBytes, processed, total, name);
             }
         } catch (Exception ignored) {}
         if (!toScan.isEmpty()) {
+            StorageEngine.clearCategoryCache();
+            for (String d : restoredDirs) StorageEngine.invalidateDirectoryCache(d);
             StorageEngine.invalidateStatsCache(appCtx);
-            MediaScannerConnection.scanFile(appCtx, toScan.toArray(new String[0]), null, null);
+            MediaScannerConnection.scanFile(appCtx, toScan.toArray(new String[0]), null, (scannedPath, uri) -> {
+                if (scannedPath == null) return;
+                Long tsObj = restoredTsMap.get(scannedPath);
+                if (tsObj != null && tsObj > 0L) {
+                    long ts = tsObj;
+                    if (uri != null) {
+                        try {
+                            ContentValues mcv = new ContentValues();
+                            mcv.put(android.provider.MediaStore.MediaColumns.DATE_MODIFIED, ts / 1000L);
+                            String low = scannedPath.toLowerCase(java.util.Locale.US);
+                            if (low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png")
+                                    || low.endsWith(".webp") || low.endsWith(".heic") || low.endsWith(".gif")
+                                    || low.endsWith(".mp4") || low.endsWith(".mkv") || low.endsWith(".mov")) {
+                                mcv.put(android.provider.MediaStore.Images.Media.DATE_TAKEN, ts);
+                            }
+                            appCtx.getContentResolver().update(uri, mcv, null, null);
+                        } catch (Throwable ignored) {
+                            try {
+                                ContentValues mcv2 = new ContentValues();
+                                mcv2.put(android.provider.MediaStore.MediaColumns.DATE_MODIFIED, ts / 1000L);
+                                appCtx.getContentResolver().update(uri, mcv2, null, null);
+                            } catch (Throwable ignored2) {}
+                        }
+                    }
+                    File rf = new File(scannedPath);
+                    applyRestoredTimestamp(rf, ts);
+                    FileIndexDb.get(appCtx).upsertFileAsync(rf);
+                    if (rf.getParent() != null) StorageEngine.invalidateDirectoryCache(rf.getParent());
+                    StorageEngine.clearCategoryCache();
+                }
+            });
         }
         return unlocked;
+    }
+
+    private static void applyRestoredTimestamp(File dst, long ts) {
+        if (dst == null || ts <= 0L || !dst.exists()) return;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                java.nio.file.Files.setLastModifiedTime(
+                        dst.toPath(),
+                        java.nio.file.attribute.FileTime.fromMillis(ts));
+            }
+        } catch (Throwable ignored) {}
+        try {
+            dst.setLastModified(ts);
+        } catch (Throwable ignored) {}
     }
 
     private static File resolveUniqueRestoreFile(File parent, String name) {
@@ -933,25 +1008,28 @@ public class VaultStore extends SQLiteOpenHelper {
                         getWritableDatabase().delete(TABLE, "id=?", new String[]{String.valueOf(c.getLong(0))});
                         continue;
                     }
+                    int origCol = c.getColumnIndex("orig_modified");
+                    long origMod = origCol >= 0 ? c.getLong(origCol) : 0L;
                     list.add(new VaultItem(c.getLong(0), c.getString(1), vf,
-                            c.getString(3), c.getLong(4), c.getString(5), c.getLong(6)));
+                            c.getString(3), c.getLong(4), c.getString(5), c.getLong(6), origMod));
                 }
             }
         }
         return list;
     }
 
-    private static void saveEncryptedThumb(File src, String mime, File thumbDst, SecretKey key) {
-        createAndSaveEncryptedThumb(src, mime, thumbDst, key, false);
+    private void saveEncryptedThumb(File src, String mime, File thumbDst, SecretKey key) {
+        createAndSaveEncryptedThumb(appCtx, src, mime, thumbDst, key, false);
     }
 
-    private static Bitmap createAndSaveEncryptedThumb(File src, String mime, File thumbDst,
+    private static Bitmap createAndSaveEncryptedThumb(Context ctx, File src, String mime, File thumbDst,
                                                       SecretKey key, boolean returnBitmap) {
         if (src == null || !src.exists()) return null;
         String lowerMime = mime != null ? mime.toLowerCase(Locale.US) : "";
-        boolean isPdf = "application/pdf".equals(lowerMime)
-                || src.getName().toLowerCase(Locale.US).endsWith(".pdf");
-        if (!lowerMime.startsWith("image/") && !lowerMime.startsWith("video/") && !isPdf) return null;
+        String lowerSrc = src.getName().toLowerCase(Locale.US);
+        boolean isPdf = "application/pdf".equals(lowerMime) || lowerSrc.endsWith(".pdf");
+        boolean isApk = "application/vnd.android.package-archive".equals(lowerMime) || lowerSrc.endsWith(".apk");
+        if (!lowerMime.startsWith("image/") && !lowerMime.startsWith("video/") && !isPdf && !isApk) return null;
 
         Bitmap bmp = null;
         try {
@@ -999,6 +1077,23 @@ public class VaultStore extends SQLiteOpenHelper {
                         }
                     }
                 }
+            } else if (isApk && ctx != null) {
+                try {
+                    android.content.pm.PackageManager pm = ctx.getPackageManager();
+                    android.content.pm.PackageInfo pi = pm.getPackageArchiveInfo(src.getAbsolutePath(), 0);
+                    if (pi != null && pi.applicationInfo != null) {
+                        pi.applicationInfo.sourceDir = src.getAbsolutePath();
+                        pi.applicationInfo.publicSourceDir = src.getAbsolutePath();
+                        android.graphics.drawable.Drawable d = pi.applicationInfo.loadIcon(pm);
+                        if (d != null) {
+                            int sz = 192;
+                            bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+                            Canvas c = new Canvas(bmp);
+                            d.setBounds(0, 0, sz, sz);
+                            d.draw(c);
+                        }
+                    }
+                } catch (Throwable ignored) {}
             }
             if (bmp == null) return null;
             int maxDim = Math.max(bmp.getWidth(), bmp.getHeight());
@@ -1012,9 +1107,14 @@ public class VaultStore extends SQLiteOpenHelper {
                     bmp = scaled;
                 }
             }
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.JPEG, 80, baos);
-            encryptBytes(baos.toByteArray(), thumbDst, key);
+            try {
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                Bitmap.CompressFormat fmt = isApk ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG;
+                bmp.compress(fmt, 85, baos);
+                encryptBytes(baos.toByteArray(), thumbDst, key);
+            } catch (Throwable ignored) {
+                // Never discard an already-decoded thumbnail if disk cache write fails
+            }
             if (returnBitmap) {
                 Bitmap result = bmp;
                 bmp = null;
@@ -1048,9 +1148,10 @@ public class VaultStore extends SQLiteOpenHelper {
     }
 
     private static void encryptBytes(byte[] plain, File dst, SecretKey key) throws Exception {
+        byte[] iv = new byte[GCM_IV_LEN];
+        new SecureRandom().nextBytes(iv);
         Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-        cipher.init(Cipher.ENCRYPT_MODE, key);
-        byte[] iv = cipher.getIV();
+        cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
         byte[] enc = cipher.doFinal(plain);
         File tmp = new File(dst.getParentFile(), dst.getName() + ".tmp." + System.nanoTime());
         try {

@@ -2,10 +2,9 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/grid_root"
     android:layout_width="match_parent"
-    android:layout_height="108dp"
-    android:background="@drawable/bg_flagship_card">
+    android:layout_height="114dp"
+    android:background="@drawable/bg_fy_card_28">
 
-    <!-- Full-bleed Media Thumbnail (Images & Videos) -->
     <ImageView
         android:id="@+id/iv_file_thumb"
         android:layout_width="match_parent"
@@ -13,11 +12,10 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
-    <!-- Subtle top scrim + Top-Right Size Overlay (Images & Videos only) -->
     <View
         android:id="@+id/v_grid_top_scrim"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
+        android:layout_height="30dp"
         android:layout_gravity="top"
         android:background="@drawable/bg_media_top_scrim"
         android:visibility="gone" />
@@ -26,19 +24,21 @@
         android:id="@+id/tv_grid_size"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="6dp"
-        android:layout_marginEnd="7dp"
-        android:fontFamily="sans-serif-medium"
-        android:shadowColor="#B0000000"
-        android:shadowDx="0"
-        android:shadowDy="1"
-        android:shadowRadius="2"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/bg_fy_size_pill_12"
+        android:fontFamily="@font/exo2"
+        android:paddingStart="7dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="7dp"
+        android:paddingBottom="2dp"
         android:textColor="#FFFFFF"
-        android:textSize="10.5sp"
+        android:textSize="12sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- Clean Solid Compact Folder / File Stack (NO dark bottom strip) -->
+    <!-- Expressive Folder / File Tile (Screen 05: 46dp icon + 12sp Bold + 11sp count) -->
     <LinearLayout
         android:id="@+id/grid_icon_block"
         android:layout_width="match_parent"
@@ -46,22 +46,21 @@
         android:gravity="center"
         android:orientation="vertical"
         android:paddingStart="8dp"
-        android:paddingTop="10dp"
+        android:paddingTop="8dp"
         android:paddingEnd="8dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="6dp">
 
         <FrameLayout
             android:id="@+id/badge_file_icon"
             android:layout_width="46dp"
-            android:layout_height="46dp"
-            android:background="@drawable/bg_flagship_icon_badge">
+            android:layout_height="46dp">
 
             <ImageView
                 android:id="@+id/iv_file_icon"
-                android:layout_width="21dp"
-                android:layout_height="21dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_folder" />
+                android:src="@drawable/ic_fl_folder" />
 
             <ImageView
                 android:id="@+id/iv_grid_badge_thumb"
@@ -75,63 +74,67 @@
             android:id="@+id/tv_file_name"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="5dp"
             android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
+            android:fontFamily="@font/exo2"
             android:gravity="center"
             android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="12sp" />
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_file_meta"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
+            android:fontFamily="@font/exo2_regular"
+            android:fontFeatureSettings="tnum"
             android:gravity="center"
             android:maxLines="1"
-            android:textColor="@color/text_tertiary"
-            android:textSize="10sp" />
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- Video / PDF Corner Badge -->
     <TextView
         android:id="@+id/tv_grid_badge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|start"
+        android:layout_gravity="bottom|end"
         android:layout_margin="6dp"
-        android:background="@drawable/bg_kosh_grid_badge"
-        android:fontFamily="sans-serif-medium"
+        android:background="@drawable/bg_fy_size_pill_12"
+        android:fontFamily="@font/exo2"
         android:fontFeatureSettings="tnum"
-        android:paddingStart="6dp"
+        android:paddingStart="7dp"
         android:paddingTop="2dp"
-        android:paddingEnd="6dp"
+        android:paddingEnd="7dp"
         android:paddingBottom="2dp"
-        android:textColor="#F3F1EC"
-        android:textSize="9.5sp"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 
+    <!-- Top-Right 26dp Selection Check Circle (Screen 14 & 24 exact) -->
     <ImageView
         android:id="@+id/iv_file_check"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:layout_gravity="top|start"
-        android:layout_margin="6dp"
-        android:background="@drawable/bg_flagship_icon_badge"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="7dp"
+        android:background="@drawable/bg_fy_check_26"
         android:padding="4dp"
-        android:src="@drawable/ic_kosh_check"
-        android:tint="@color/accent_blue"
+        android:src="@drawable/ic_fl_check"
+        android:tint="@color/fy_on_accent"
         android:visibility="gone" />
 
     <ImageView
         android:id="@+id/iv_file_star"
-        android:layout_width="13dp"
-        android:layout_height="13dp"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
         android:layout_gravity="top|start"
-        android:layout_margin="7dp"
-        android:src="@drawable/ic_kosh_star"
-        android:tint="@color/kosh_brass"
+        android:layout_margin="8dp"
+        android:src="@drawable/ic_fl_star"
+        android:tint="@color/cat_favorites"
         android:visibility="gone" />
 </FrameLayout>

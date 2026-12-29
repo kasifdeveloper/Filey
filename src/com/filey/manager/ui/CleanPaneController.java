@@ -15,6 +15,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -63,9 +64,12 @@ public final class CleanPaneController {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
     private final TextView tvUsedTitle, tvTrashSize, tvStatus;
-    private final FrameLayout barTrack;
+    private final ViewGroup barTrack;
     private final View barFill, dotTrash;
     private final LinearLayout cardsContainer;
+    private View btnRefresh;
+    private View ivRefreshIcon;
+    private ValueAnimator refreshSpinAnim;
     private String lastDashboardSig = "";
     private boolean scanInFlight = false;
     private boolean destroyed = false;
@@ -74,15 +78,16 @@ public final class CleanPaneController {
         @Override
         public void onStage1Ready(CleanEngine.CleanReport partial) {
             if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
-            tvStatus.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(partial);
         }
 
         @Override
         public void onComplete(CleanEngine.CleanReport full) {
             scanInFlight = false;
+            stopRefreshSpin();
             if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
-            tvStatus.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(full);
         }
     };
@@ -93,6 +98,7 @@ public final class CleanPaneController {
         this.onOpenStorage = onOpenStorage;
 
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_cleanup, parent, false);
+        AccentPalette.applyToTree(rootView);
         this.rootView.setFitsSystemWindows(false);
         this.rootView.setClickable(true);
 
@@ -107,9 +113,11 @@ public final class CleanPaneController {
         applyAccents();
 
         View btnBack = rootView.findViewById(R.id.btn_cu_back);
-        View btnRefresh = rootView.findViewById(R.id.btn_cu_refresh);
+        btnRefresh = rootView.findViewById(R.id.btn_cu_refresh);
+        ivRefreshIcon = rootView.findViewById(R.id.iv_cu_refresh_icon);
         View btnStorageArrow = rootView.findViewById(R.id.btn_cu_storage_arrow);
         View cardStorage = rootView.findViewById(R.id.card_cu_storage);
+        if (cardStorage != null) cardStorage.setBackground(com.filey.manager.util.FileyThemeEngine.rounded(activity, AccentPalette.getHeroContainer(activity), 34f));
         View rowTrash = rootView.findViewById(R.id.row_cu_trash);
 
         ThemeHelper.applyPressScale(btnBack);
@@ -117,7 +125,7 @@ public final class CleanPaneController {
         ThemeHelper.applyPressScale(btnStorageArrow);
 
         btnBack.setOnClickListener(v -> { if (this.onBack != null) this.onBack.run(); });
-        btnRefresh.setOnClickListener(v -> runScan(true, true));
+        btnRefresh.setOnClickListener(v -> onRefreshClicked());
         View.OnClickListener openNativeStorageSettings = v -> openSystemStorageSettings();
         btnStorageArrow.setOnClickListener(openNativeStorageSettings);
         cardStorage.setOnClickListener(openNativeStorageSettings);
@@ -150,7 +158,7 @@ public final class CleanPaneController {
             cached = CleanEngine.loadDiskSnapshotIfFresh(activity);
         }
         if (cached != null) {
-            tvStatus.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(cached);
         }
         prewarmSystemStorageIntent();
@@ -169,23 +177,64 @@ public final class CleanPaneController {
         }
     }
 
+    private void onRefreshClicked() {
+        if (destroyed) return;
+        startRefreshSpin();
+        lastDashboardSig = "";
+        tvStatus.setText("Refreshing\u2026");
+        tvStatus.setVisibility(View.VISIBLE);
+        io.execute(() -> {
+            StorageEngine.invalidateStatsCache(activity);
+            activity.runOnUiThread(() -> {
+                if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
+                loadStorageAndTrashHeader();
+                runScan(true, true);
+            });
+        });
+    }
+
+    private void startRefreshSpin() {
+        View target = ivRefreshIcon != null ? ivRefreshIcon : btnRefresh;
+        if (target == null) return;
+        if (refreshSpinAnim != null) return;
+        refreshSpinAnim = ValueAnimator.ofFloat(0f, 360f);
+        refreshSpinAnim.setDuration(680L);
+        refreshSpinAnim.setRepeatCount(ValueAnimator.INFINITE);
+        refreshSpinAnim.setInterpolator(new LinearInterpolator());
+        refreshSpinAnim.addUpdateListener(a -> target.setRotation((float) a.getAnimatedValue()));
+        refreshSpinAnim.start();
+    }
+
+    private void stopRefreshSpin() {
+        if (refreshSpinAnim != null) {
+            refreshSpinAnim.cancel();
+            refreshSpinAnim = null;
+        }
+        View target = ivRefreshIcon != null ? ivRefreshIcon : btnRefresh;
+        if (target != null) {
+            float cur = target.getRotation() % 360f;
+            target.setRotation(cur);
+            target.animate().rotation(cur == 0f ? 0f : 360f).setDuration(220L).start();
+        }
+    }
+
     public void destroy() {
         destroyed = true;
+        stopRefreshSpin();
         CleanEngine.removeListener(scanListener);
         io.shutdownNow();
     }
 
     private void applyAccents() {
-        int accent = AccentPalette.getAccentColor(activity);
         GradientDrawable fillBg = new GradientDrawable();
-        fillBg.setColor(accent);
+        fillBg.setColor(activity.getColor(R.color.fy_hero_text));
         fillBg.setCornerRadius(ThemeHelper.dp(activity, 5));
         barFill.setBackground(fillBg);
 
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
         dotBg.setColor(activity.getColor(R.color.text_tertiary));
-        dotTrash.setBackground(dotBg);
+        // Keep amber squircle badge from XML (Screen 13 parity)
     }
 
     private volatile Intent cachedSystemStorageIntent;
@@ -273,17 +322,17 @@ public final class CleanPaneController {
                                     lp.width = targetW;
                                     barFill.setLayoutParams(lp);
                                 } else {
-                                    int startW = Math.max(0, lp.width);
-                                    ValueAnimator va = ValueAnimator.ofInt(startW, targetW);
-                                    va.setDuration(480L);
-                                    va.setInterpolator(MotionSpec.EMPHASIZED_DECEL);
-                                    va.addUpdateListener(anim -> {
-                                        if (destroyed) return;
-                                        ViewGroup.LayoutParams cur = barFill.getLayoutParams();
-                                        cur.width = (int) anim.getAnimatedValue();
-                                        barFill.setLayoutParams(cur);
-                                    });
-                                    va.start();
+                                    float startScale = Math.max(0.02f, Math.min(1f, (float) Math.max(0, lp.width) / (float) targetW));
+                                    lp.width = targetW;
+                                    barFill.setLayoutParams(lp);
+                                    barFill.setPivotX(0f);
+                                    barFill.setScaleX(startScale);
+                                    barFill.animate().cancel();
+                                    barFill.animate()
+                                            .scaleX(1f)
+                                            .setDuration(480L)
+                                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                                            .start();
                                 }
                             }
                         }
@@ -297,7 +346,7 @@ public final class CleanPaneController {
         if (scanInFlight && !force) return;
         CleanEngine.CleanReport cached = CleanEngine.getCachedReport();
         if (!force && cached != null && cached.stage2Complete) {
-            tvStatus.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(cached);
             return;
         }
@@ -320,11 +369,17 @@ public final class CleanPaneController {
     }
 
     private void renderDashboard(CleanEngine.CleanReport rep) {
+        if (tvStatus != null) {
+            long rec = rep.totalRecoverableBytes();
+            tvStatus.setVisibility(View.VISIBLE);
+            tvStatus.setText(rec > 0L ? FormatUtils.formatSize(rec) : "All clean");
+        }
         cardsContainer.removeAllViews();
         int cardsAdded = 0;
 
         long junkTotal = rep.totalJunkBytes();
-        if (junkTotal > 0L || !rep.junkItems.isEmpty()) {
+        boolean hasRealJunk = !rep.junkItems.isEmpty() || rep.junkBytes > 0L || rep.thumbCacheBytes >= 128L * 1024L;
+        if (hasRealJunk && (junkTotal > 0L || !rep.junkItems.isEmpty())) {
             addJunkHeroCard(junkTotal, rep.junkItems.size());
             cardsAdded++;
         }
@@ -430,20 +485,36 @@ public final class CleanPaneController {
 
     private void addJunkHeroCard(long junkTotalBytes, int itemCount) {
         LinearLayout card = makeCleanCardContainer();
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
 
-        JunkIllustrationView illus = new JunkIllustrationView(activity);
-        card.addView(illus, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 90)));
+        // 46dp tonal-green squircle + crisp solid sparkle (Light/Dark aware)
+        FrameLayout badge = new FrameLayout(activity);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(activity.getColor(R.color.fy_badge_green_bg));
+        badgeBg.setCornerRadius(ThemeHelper.dp(activity, 14));
+        badge.setBackground(badgeBg);
+        ImageView ivIcon = new ImageView(activity);
+        ivIcon.setImageResource(R.drawable.ic_fl_clean_solid);
+        ivIcon.setColorFilter(activity.getColor(R.color.fy_badge_green_fg));
+        badge.addView(ivIcon, new FrameLayout.LayoutParams(
+                ThemeHelper.dp(activity, 22), ThemeHelper.dp(activity, 22), Gravity.CENTER));
+        header.addView(badge, new LinearLayout.LayoutParams(
+                ThemeHelper.dp(activity, 46), ThemeHelper.dp(activity, 46)));
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(ThemeHelper.dp(activity, 12));
+        tlp.setMarginEnd(ThemeHelper.dp(activity, 8));
 
         TextView tvTitle = new TextView(activity);
         tvTitle.setText("Junk files");
         tvTitle.setTextColor(activity.getColor(R.color.text_primary));
-        tvTitle.setTextSize(17f);
+        tvTitle.setTextSize(16f);
         tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = ThemeHelper.dp(activity, 6);
-        card.addView(tvTitle, tlp);
+        textCol.addView(tvTitle);
 
         TextView tvSub = new TextView(activity);
         String sub = junkTotalBytes > 0L
@@ -452,56 +523,40 @@ public final class CleanPaneController {
         tvSub.setText(sub);
         tvSub.setTextColor(activity.getColor(R.color.text_secondary));
         tvSub.setTextSize(12.5f);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = ThemeHelper.dp(activity, 2);
-        card.addView(tvSub, slp);
+        textCol.addView(tvSub);
+        header.addView(textCol, tlp);
 
-        LinearLayout ctaRow = new LinearLayout(activity);
-        ctaRow.setGravity(Gravity.END);
-        LinearLayout.LayoutParams crp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        crp.topMargin = ThemeHelper.dp(activity, 12);
-
-        LinearLayout btnClean = new LinearLayout(activity);
-        btnClean.setOrientation(LinearLayout.HORIZONTAL);
-        btnClean.setGravity(Gravity.CENTER_VERTICAL);
         int accent = AccentPalette.getAccentColor(activity);
         int onAccent = AccentPalette.getOnAccentColor(activity);
+        TextView btnClean = new TextView(activity);
+        btnClean.setTextColor(onAccent);
+        btnClean.setTextSize(13.5f);
+        btnClean.setTypeface(Typeface.DEFAULT_BOLD);
+        btnClean.setGravity(Gravity.CENTER);
+        ThemeHelper.setCenteredIconText(btnClean, R.drawable.ic_lu_sparkles, onAccent, "Clean", 16, 6);
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setColor(accent);
-        btnBg.setCornerRadius(ThemeHelper.dp(activity, 18));
+        btnBg.setCornerRadius(ThemeHelper.dp(activity, 22));
         btnClean.setBackground(btnBg);
-        btnClean.setPadding(ThemeHelper.dp(activity, 15), ThemeHelper.dp(activity, 8),
-                ThemeHelper.dp(activity, 17), ThemeHelper.dp(activity, 8));
-
-        ImageView ivSpark = new ImageView(activity);
-        ivSpark.setImageResource(R.drawable.ic_kosh_clean);
-        ivSpark.setColorFilter(onAccent);
-        btnClean.addView(ivSpark, new LinearLayout.LayoutParams(ThemeHelper.dp(activity, 15), ThemeHelper.dp(activity, 15)));
-
-        TextView tvBtn = new TextView(activity);
-        tvBtn.setText("Clean");
-        tvBtn.setTextColor(onAccent);
-        tvBtn.setTextSize(13f);
-        tvBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.leftMargin = ThemeHelper.dp(activity, 7);
-        btnClean.addView(tvBtn, blp);
-
+        btnClean.setPadding(ThemeHelper.dp(activity, 16), 0, ThemeHelper.dp(activity, 16), 0);
+        ThemeHelper.applyPressScale(btnClean);
         btnClean.setOnClickListener(v -> confirmAndCleanJunk(junkTotalBytes));
+        header.addView(btnClean, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 40)));
 
-        ctaRow.addView(btnClean);
-        card.addView(ctaRow, crp);
+        card.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.setOnClickListener(v -> confirmAndCleanJunk(junkTotalBytes));
         cardsContainer.addView(card);
     }
 
     private void confirmAndCleanJunk(long estimatedBytes) {
-        KoshDialog.confirm(activity, R.drawable.ic_kosh_clean, false,
-                "Clean junk files?",
-                "Safely remove " + FormatUtils.formatSize(estimatedBytes)
-                        + " of temporary files, empty folders, and thumbnail cache.",
+        String confirmTitle = estimatedBytes > 0L
+                ? ("Clean " + FormatUtils.formatSize(estimatedBytes) + "?")
+                : "Clean junk files?";
+        KoshDialog.confirm(activity, R.drawable.ic_fl_clean, false,
+                confirmTitle,
+                null,
                 "Clean",
                 () -> {
                     JunkRocketCleanDialog rocket = JunkRocketCleanDialog.show(activity, estimatedBytes);
@@ -540,14 +595,33 @@ public final class CleanPaneController {
     private void addFilePreviewCard(String title, String subtitle, String ctaLabel,
                                     List<FileItem> items, int previewStyle, Runnable onCta) {
         LinearLayout card = makeCleanCardContainer();
+        String lowerT = title != null ? title.toLowerCase(Locale.US) : "";
+        int badgeColor;
+        int iconRes;
+        String cleanTitle = title != null ? title.replace("Delete ", "").replace("Remove ", "") : "";
+        if (!cleanTitle.isEmpty()) {
+            cleanTitle = Character.toUpperCase(cleanTitle.charAt(0)) + cleanTitle.substring(1);
+        }
+        if (lowerT.contains("screenshot") || lowerT.contains("meme") || lowerT.contains("blurry") || lowerT.contains("photo")) {
+            badgeColor = activity.getColor(R.color.fy_badge_red_bg);
+            iconRes = R.drawable.ic_fl_image;
+        } else if (lowerT.contains("empty") || lowerT.contains("folder")) {
+            badgeColor = AccentPalette.getSoftBg(activity);
+            iconRes = R.drawable.ic_fl_folder;
+        } else {
+            badgeColor = activity.getColor(R.color.fy_badge_blue_bg);
+            iconRes = R.drawable.ic_fl_doc;
+        }
+        String cleanSub = subtitle != null ? subtitle.replace(", ", " \u00B7 ") : "";
+        card.addView(buildCleanCardHeader(badgeColor, iconRes, cleanTitle, cleanSub, "Review", onCta));
+
         int count = Math.min(4, items.size());
         int gap = ThemeHelper.dp(activity, 7);
-        int corner = ThemeHelper.dp(activity, 10);
+        int corner = ThemeHelper.dp(activity, 14);
+        int tileH = ThemeHelper.dp(activity, 78);
 
         LinearLayout strip = new LinearLayout(activity);
         strip.setOrientation(LinearLayout.HORIZONTAL);
-        int tileH = (previewStyle == PREVIEW_PORTRAIT) ? ThemeHelper.dp(activity, 114) : ThemeHelper.dp(activity, 70);
-
         for (int i = 0; i < 4; i++) {
             if (i < count) {
                 View tile = buildFilePreviewTile(items.get(i), corner);
@@ -561,11 +635,76 @@ public final class CleanPaneController {
                 strip.addView(spacer, lp);
             }
         }
-        card.addView(strip, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        addCardTextAndCta(card, title, subtitle, ctaLabel, onCta);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = ThemeHelper.dp(activity, 12);
+        card.addView(strip, slp);
+        card.setOnClickListener(v -> onCta.run());
         cardsContainer.addView(card);
+    }
+
+    private LinearLayout buildCleanCardHeader(int badgeColor, int iconRes, String title, String subtitle,
+                                              String pillLabel, Runnable onCta) {
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        FrameLayout badge = new FrameLayout(activity);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(badgeColor);
+        badgeBg.setCornerRadius(ThemeHelper.dp(activity, 14));
+        badge.setBackground(badgeBg);
+        ImageView iv = new ImageView(activity);
+        iv.setImageResource(iconRes);
+        int iconTint = iconRes == R.drawable.ic_fl_folder ? AccentPalette.getAccentColor(activity)
+                : activity.getColor(iconRes == R.drawable.ic_fl_image ? R.color.fy_badge_red_fg
+                : (iconRes == R.drawable.ic_fl_apps ? R.color.fy_badge_purple_fg : R.color.fy_badge_blue_fg));
+        iv.setColorFilter(iconTint);
+        badge.addView(iv, new FrameLayout.LayoutParams(
+                ThemeHelper.dp(activity, 22), ThemeHelper.dp(activity, 22), Gravity.CENTER));
+        header.addView(badge, new LinearLayout.LayoutParams(
+                ThemeHelper.dp(activity, 46), ThemeHelper.dp(activity, 46)));
+
+        LinearLayout col = new LinearLayout(activity);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.setMarginStart(ThemeHelper.dp(activity, 12));
+        clp.setMarginEnd(ThemeHelper.dp(activity, 8));
+
+        TextView tvT = new TextView(activity);
+        tvT.setText(title);
+        tvT.setTextColor(activity.getColor(R.color.text_primary));
+        tvT.setTextSize(16f);
+        tvT.setTypeface(Typeface.DEFAULT_BOLD);
+        tvT.setSingleLine(true);
+        tvT.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(tvT);
+
+        TextView tvS = new TextView(activity);
+        tvS.setText(subtitle);
+        tvS.setTextColor(activity.getColor(R.color.text_secondary));
+        tvS.setTextSize(12.5f);
+        tvS.setSingleLine(true);
+        col.addView(tvS);
+        header.addView(col, clp);
+
+        TextView btn = new TextView(activity);
+        btn.setText(pillLabel);
+        boolean isNightHdr = ThemeHelper.isNightActive(activity);
+        btn.setTextColor(isNightHdr ? AccentPalette.getHeroSubText(activity) : AccentPalette.getAccentColor(activity));
+        btn.setTextSize(13.5f);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setGravity(Gravity.CENTER);
+        GradientDrawable pBg = new GradientDrawable();
+        pBg.setColor(isNightHdr ? AccentPalette.getHeroContainer(activity) : AccentPalette.getSoftBg(activity));
+        pBg.setCornerRadius(ThemeHelper.dp(activity, 22));
+        btn.setBackground(pBg);
+        btn.setPadding(ThemeHelper.dp(activity, 18), 0, ThemeHelper.dp(activity, 18), 0);
+        ThemeHelper.applyPressScale(btn);
+        btn.setOnClickListener(v -> onCta.run());
+        header.addView(btn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 40)));
+        return header;
     }
 
     private View buildFilePreviewTile(FileItem item, int cornerPx) {
@@ -591,11 +730,11 @@ public final class CleanPaneController {
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             tile.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            ThumbnailLoader.load(activity, item, iv, R.drawable.ic_kosh_image);
+            ThumbnailLoader.load(activity, item, iv, R.drawable.ic_fl_image);
 
             if (item.isVideo()) {
                 ImageView play = new ImageView(activity);
-                play.setImageResource(R.drawable.ic_kosh_play);
+                play.setImageResource(R.drawable.ic_fl_play);
                 play.setColorFilter(Color.WHITE);
                 GradientDrawable pbg = new GradientDrawable();
                 pbg.setShape(GradientDrawable.OVAL);
@@ -615,7 +754,7 @@ public final class CleanPaneController {
             badge.setTypeface(Typeface.DEFAULT_BOLD);
             badge.setGravity(Gravity.CENTER);
             GradientDrawable pbg = new GradientDrawable();
-            pbg.setColor(activity.getColor(R.color.kosh_brick));
+            pbg.setColor(AccentPalette.getAccentColor(activity));
             pbg.setCornerRadius(ThemeHelper.dp(activity, 5));
             badge.setBackground(pbg);
             tile.addView(badge, new FrameLayout.LayoutParams(
@@ -633,10 +772,10 @@ public final class CleanPaneController {
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             int pad = ThemeHelper.dp(activity, 12);
             iv.setPadding(pad, pad, pad, pad);
-            iv.setImageResource(R.drawable.ic_kosh_apk);
+            iv.setImageResource(R.drawable.ic_fl_apk);
             tile.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            ThumbnailLoader.load(activity, item, iv, R.drawable.ic_kosh_apk);
+            ThumbnailLoader.load(activity, item, iv, R.drawable.ic_fl_apk);
         } else {
             // Rich icon + crisp extension micro-label for ZIP/RAR/MP3/DOC/XLS/TXT
             LinearLayout col = new LinearLayout(activity);
@@ -648,13 +787,16 @@ public final class CleanPaneController {
             int tint;
             if (lower.endsWith(".zip") || lower.endsWith(".rar") || lower.endsWith(".7z")
                     || lower.endsWith(".tar") || lower.endsWith(".gz")) {
-                iconRes = R.drawable.ic_kosh_archive;
+                iconRes = R.drawable.ic_fl_zip;
                 tint = activity.getColor(R.color.kosh_brass);
             } else if (item.isAudio()) {
-                iconRes = R.drawable.ic_kosh_music;
+                iconRes = R.drawable.ic_fl_music;
+                tint = AccentPalette.getAccentColor(activity);
+            } else if (item.isDirectory) {
+                iconRes = R.drawable.ic_fl_folder;
                 tint = AccentPalette.getAccentColor(activity);
             } else {
-                iconRes = R.drawable.ic_kosh_file;
+                iconRes = R.drawable.ic_fl_doc;
                 tint = activity.getColor(R.color.kosh_slate);
             }
             iv.setImageResource(iconRes);
@@ -691,15 +833,21 @@ public final class CleanPaneController {
 
     private void addUnusedAppsCard(List<CleanEngine.UnusedAppEntry> apps, long totalBytes) {
         LinearLayout card = makeCleanCardContainer();
+        Runnable openApps = () -> openReview(CleanEngine.TYPE_UNUSED_APPS, "Unused apps");
+        card.addView(buildCleanCardHeader(
+                activity.getColor(R.color.fy_badge_purple_bg), R.drawable.ic_fl_apps,
+                "Unused apps",
+                FormatUtils.formatSize(totalBytes) + " \u00B7 " + countLabel(apps.size(), "app"),
+                "Review", openApps));
+
         PackageManager pm = activity.getPackageManager();
         int count = Math.min(4, apps.size());
         int gap = ThemeHelper.dp(activity, 8);
-        int circleSz = ThemeHelper.dp(activity, 54);
+        int circleSz = ThemeHelper.dp(activity, 52);
 
         LinearLayout strip = new LinearLayout(activity);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setGravity(Gravity.CENTER_VERTICAL);
-
         for (int i = 0; i < 4; i++) {
             FrameLayout slot = new FrameLayout(activity);
             if (i < count) {
@@ -714,13 +862,23 @@ public final class CleanPaneController {
                 });
                 ImageView iv = new ImageView(activity);
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                try {
-                    Drawable icon = pm.getApplicationIcon(app.packageName);
-                    iv.setImageDrawable(icon);
-                } catch (Throwable ignored) {
-                    iv.setImageResource(R.drawable.ic_kosh_apk);
-                    iv.setColorFilter(AccentPalette.getAccentColor(activity));
-                }
+                iv.setImageResource(R.drawable.ic_fl_apk);
+                iv.setColorFilter(AccentPalette.getAccentColor(activity));
+                final String pkgName = app.packageName;
+                iv.setTag(pkgName);
+                io.execute(() -> {
+                    try {
+                        final Drawable icon = pm.getApplicationIcon(pkgName);
+                        if (icon != null && !destroyed) {
+                            activity.runOnUiThread(() -> {
+                                if (!destroyed && pkgName.equals(iv.getTag())) {
+                                    iv.clearColorFilter();
+                                    iv.setImageDrawable(icon);
+                                }
+                            });
+                        }
+                    } catch (Throwable ignored) {}
+                });
                 circle.addView(iv, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 slot.addView(circle, new FrameLayout.LayoutParams(circleSz, circleSz, Gravity.CENTER));
@@ -729,14 +887,11 @@ public final class CleanPaneController {
             if (i < 3) lp.rightMargin = gap;
             strip.addView(slot, lp);
         }
-        card.addView(strip, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        addCardTextAndCta(card,
-                "Delete unused apps",
-                FormatUtils.formatSize(totalBytes) + ", " + countLabel(apps.size(), "app"),
-                "Select apps",
-                () -> openReview(CleanEngine.TYPE_UNUSED_APPS, "Unused apps"));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = ThemeHelper.dp(activity, 12);
+        card.addView(strip, slp);
+        card.setOnClickListener(v -> openApps.run());
         cardsContainer.addView(card);
     }
 
@@ -788,15 +943,16 @@ public final class CleanPaneController {
     }
 
     private void addAllCleanFooter(boolean completelyClean) {
+        if (!completelyClean) return;
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setGravity(Gravity.CENTER_HORIZONTAL);
         footer.setPadding(0, ThemeHelper.dp(activity, completelyClean ? 42 : 14), 0, ThemeHelper.dp(activity, 12));
 
         FrameLayout badge = new FrameLayout(activity);
-        badge.setBackgroundResource(R.drawable.bg_flagship_icon_badge);
+        badge.setBackgroundResource(R.drawable.bg_fy_icon_badge_14);
         ImageView iv = new ImageView(activity);
-        iv.setImageResource(R.drawable.ic_kosh_clean);
+        iv.setImageResource(R.drawable.ic_fl_clean);
         ThemeHelper.tintBadge(badge, iv, AccentPalette.getAccentColor(activity), activity);
         badge.addView(iv, new FrameLayout.LayoutParams(ThemeHelper.dp(activity, 20), ThemeHelper.dp(activity, 20), Gravity.CENTER));
         footer.addView(badge, new LinearLayout.LayoutParams(ThemeHelper.dp(activity, 42), ThemeHelper.dp(activity, 42)));
@@ -809,7 +965,7 @@ public final class CleanPaneController {
     private LinearLayout makeCleanCardContainer() {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_flagship_card);
+        card.setBackgroundResource(R.drawable.bg_fy_card_28);
         int padH = ThemeHelper.dp(activity, 14);
         card.setPadding(padH, padH, padH, ThemeHelper.dp(activity, 12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

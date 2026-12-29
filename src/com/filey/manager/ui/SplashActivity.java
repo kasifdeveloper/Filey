@@ -5,6 +5,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.widget.ImageView;
+import com.filey.manager.ui.view.FileyLogoDrawable;
 
 import com.filey.manager.R;
 import com.filey.manager.util.MotionSpec;
@@ -19,7 +21,11 @@ public class SplashActivity extends BaseFileyActivity {
                 ? MainActivity.class
                 : PermissionActivity.class;
         startActivity(new Intent(this, target));
-        overridePendingTransition(0, 0);
+        if (MotionSpec.isReducedMotion(this)) {
+            overridePendingTransition(0, 0);
+        } else {
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        }
         finish();
     };
 
@@ -27,6 +33,8 @@ public class SplashActivity extends BaseFileyActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_splash);
+        ImageView ivLogo = findViewById(R.id.iv_splash_logo);
+        if (ivLogo != null) ivLogo.setImageDrawable(new FileyLogoDrawable(this));
 
         View group = findViewById(R.id.splash_brand_group);
         if (group != null && !MotionSpec.isReducedMotion(this)) {

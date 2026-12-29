@@ -30,10 +30,10 @@ public class KoshCheckCircle extends View {
     public KoshCheckCircle(Context ctx, AttributeSet attrs) {
         super(ctx, attrs);
         strokePaint.setStyle(Paint.Style.STROKE);
-        strokePaint.setStrokeWidth(ThemeHelper.dp(ctx, 1.6f));
+        strokePaint.setStrokeWidth(ThemeHelper.dp(ctx, 1.8f));
         fillPaint.setStyle(Paint.Style.FILL);
         checkPaint.setStyle(Paint.Style.STROKE);
-        checkPaint.setStrokeWidth(ThemeHelper.dp(ctx, 1.9f));
+        checkPaint.setStrokeWidth(ThemeHelper.dp(ctx, 2.5f));
         checkPaint.setStrokeCap(Paint.Cap.ROUND);
         checkPaint.setStrokeJoin(Paint.Join.ROUND);
     }
@@ -88,7 +88,7 @@ public class KoshCheckCircle extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int s = ThemeHelper.dp(getContext(), 22f);
+        int s = ThemeHelper.dp(getContext(), 24f);
         setMeasuredDimension(s, s);
     }
 
@@ -103,36 +103,47 @@ public class KoshCheckCircle extends View {
         float p = Math.max(0f, progress);
         float pClamped = Math.min(1f, p);
 
-        // Unchecked outer ring (fades out as fill grows)
+        // Unchecked outer ring + soft tonal disc (fades out as accent fill expands)
         if (pClamped < 0.95f) {
-            int ringAlpha = Math.round(255f * (1f - pClamped));
+            float fade = 1f - pClamped;
             if (onMediaOverlay) {
-                fillPaint.setColor(0x52000000);
-                fillPaint.setAlpha(Math.round(0x52 * (1f - pClamped)));
+                fillPaint.setColor(0x5C000000);
+                fillPaint.setAlpha(Math.round(0x5C * fade));
                 canvas.drawCircle(cx, cy, r, fillPaint);
-                strokePaint.setColor(0xE8FFFFFF);
-                strokePaint.setAlpha(Math.round(0xE8 * (1f - pClamped)));
+                strokePaint.setColor(0xF0FFFFFF);
+                strokePaint.setAlpha(Math.round(0xF0 * fade));
             } else {
-                strokePaint.setColor(getContext().getColor(R.color.divider_strong));
-                strokePaint.setAlpha(ringAlpha);
+                boolean dark = ThemeHelper.isNightActive(getContext());
+                fillPaint.setColor(dark ? 0x1AFFFFFF : 0x10000000);
+                fillPaint.setAlpha(Math.round((dark ? 0x1A : 0x10) * fade));
+                canvas.drawCircle(cx, cy, r, fillPaint);
+                strokePaint.setColor(getContext().getColor(R.color.text_secondary));
+                strokePaint.setAlpha(Math.round(175f * fade));
             }
             canvas.drawCircle(cx, cy, r, strokePaint);
         }
 
-        // Checked accent fill + progressive 2-segment checkmark draw
+        // Checked accent fill + subtle rim + progressive 2-segment bold checkmark
         if (p > 0.01f) {
-            float fillScale = Math.min(1.08f, 0.55f + 0.45f * p);
-            float fillR = (r + strokePaint.getStrokeWidth() * 0.5f) * fillScale;
-            fillPaint.setColor(AccentPalette.getAccentColor(getContext()));
-            fillPaint.setAlpha(Math.min(255, Math.round(255f * Math.min(1f, p * 1.4f))));
+            int accent = AccentPalette.getAccentColor(getContext());
+            float fillScale = Math.min(1.06f, 0.58f + 0.42f * p);
+            float fillR = (r + strokePaint.getStrokeWidth() * 0.45f) * fillScale;
+            fillPaint.setColor(accent);
+            fillPaint.setAlpha(Math.min(255, Math.round(255f * Math.min(1f, p * 1.45f))));
             canvas.drawCircle(cx, cy, fillR, fillPaint);
 
-            float tickT = Math.max(0f, Math.min(1f, (pClamped - 0.18f) / 0.82f));
+            if (onMediaOverlay) {
+                strokePaint.setColor(0xFFFFFFFF);
+                strokePaint.setAlpha(Math.min(255, Math.round(235f * pClamped)));
+                canvas.drawCircle(cx, cy, fillR - strokePaint.getStrokeWidth() * 0.3f, strokePaint);
+            }
+
+            float tickT = Math.max(0f, Math.min(1f, (pClamped - 0.16f) / 0.84f));
             if (tickT > 0.01f) {
-                checkPaint.setColor(AccentPalette.getOnAccentColor(getContext()));
-                float x0 = w * 0.28f, y0 = h * 0.52f;
-                float x1 = w * 0.44f, y1 = h * 0.68f;
-                float x2 = w * 0.74f, y2 = h * 0.36f;
+                checkPaint.setColor(ThemeHelper.contrastColorFor(accent));
+                float x0 = w * 0.27f, y0 = h * 0.52f;
+                float x1 = w * 0.43f, y1 = h * 0.68f;
+                float x2 = w * 0.74f, y2 = h * 0.35f;
 
                 checkPath.reset();
                 checkPath.moveTo(x0, y0);

@@ -227,7 +227,7 @@ public class AudioPlaybackService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
 
-        nb.setSmallIcon(R.drawable.ic_kosh_music)
+        nb.setSmallIcon(R.drawable.ic_fl_music)
                 .setContentTitle(currentTitle)
                 .setContentText(currentPlaying ? "Playing in Filey" : "Paused")
                 .setContentIntent(contentPi)
@@ -245,24 +245,24 @@ public class AudioPlaybackService extends Service {
 
         if (currentHasPrev) {
             nb.addAction(new Notification.Action.Builder(
-                    R.drawable.ic_kosh_prev, "Previous", actionPendingIntent(ACTION_PREV, 11)).build());
+                    R.drawable.ic_fl_prv, "Previous", actionPendingIntent(ACTION_PREV, 11)).build());
             compactIndices[compactCount++] = actionIdx++;
         }
 
         nb.addAction(new Notification.Action.Builder(
-                currentPlaying ? R.drawable.ic_kosh_pause : R.drawable.ic_kosh_play,
+                currentPlaying ? R.drawable.ic_fl_pause : R.drawable.ic_fl_play,
                 currentPlaying ? "Pause" : "Play",
                 actionPendingIntent(ACTION_TOGGLE, 12)).build());
         compactIndices[compactCount++] = actionIdx++;
 
         if (currentHasNext) {
             nb.addAction(new Notification.Action.Builder(
-                    R.drawable.ic_kosh_next, "Next", actionPendingIntent(ACTION_NEXT, 13)).build());
+                    R.drawable.ic_fl_nxt, "Next", actionPendingIntent(ACTION_NEXT, 13)).build());
             if (compactCount < 3) compactIndices[compactCount++] = actionIdx++;
         }
 
         nb.addAction(new Notification.Action.Builder(
-                R.drawable.ic_kosh_close, "Close", actionPendingIntent(ACTION_CLOSE, 14)).build());
+                R.drawable.ic_fl_close, "Close", actionPendingIntent(ACTION_CLOSE, 14)).build());
 
         Notification.MediaStyle style = new Notification.MediaStyle();
         if (mediaSession != null) style.setMediaSession(mediaSession.getSessionToken());

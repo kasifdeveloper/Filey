@@ -246,7 +246,7 @@ public final class SourceCodeAdapter extends BaseAdapter {
         int accent = AccentPalette.getAccentColor(ctx);
         int bgColor = isActiveRow
                 ? ((accent & 0x00FFFFFF) | 0x99000000)
-                : 0x55E5B84B;
+                : ctx.getColor(R.color.fy_code_match_hl);
         while (idx >= 0) {
             int end = Math.min(sb.length(), idx + qLower.length());
             sb.setSpan(new BackgroundColorSpan(bgColor), idx, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -306,7 +306,7 @@ public final class SourceCodeAdapter extends BaseAdapter {
         return matches;
     }
 
-    private static CharSequence buildSyntaxSpan(String line, String ext, boolean dark) {
+    private CharSequence buildSyntaxSpan(String line, String ext, boolean dark) {
         if (line == null || line.isEmpty()) return "";
         boolean isMarkup = "html".equals(ext) || "htm".equals(ext) || "xhtml".equals(ext)
                 || "xml".equals(ext) || "svg".equals(ext);
@@ -318,11 +318,11 @@ public final class SourceCodeAdapter extends BaseAdapter {
                 || "gradle".equals(ext) || "php".equals(ext) || "dart".equals(ext);
         if (!isCode) return line;
 
-        int cKeyword = dark ? 0xFFE5B874 : 0xFF9C5214;
-        int cTag = dark ? 0xFF7CB7FF : 0xFF1A5FB4;
-        int cString = dark ? 0xFF98C379 : 0xFF2E7D32;
-        int cNumber = dark ? 0xFFD19A66 : 0xFFB45309;
-        int cComment = dark ? 0xFF7F858D : 0xFF7A8087;
+        int cKeyword = ctx.getColor(R.color.fy_code_keyword);
+        int cTag = ctx.getColor(R.color.fy_code_tag);
+        int cString = ctx.getColor(R.color.fy_code_string);
+        int cNumber = ctx.getColor(R.color.fy_code_number);
+        int cComment = ctx.getColor(R.color.fy_code_comment);
 
         SpannableStringBuilder sb = new SpannableStringBuilder(line);
         if (isMarkup) {

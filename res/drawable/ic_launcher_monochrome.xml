@@ -5,19 +5,8 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Android 13+ Material You Adaptive Wallpaper Monochrome Icon
-         Optical 0.90 scale centered at (54,54) inside 66dp safe zone.
-         Uses single opaque fill + evenOdd negative-space cutouts for razor-sharp
-         legibility across all light/dark Monet wallpaper palettes. -->
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.90"
-        android:scaleY="0.90">
-
-        <path
-            android:fillColor="#000000"
-            android:fillType="evenOdd"
-            android:pathData="M27,36.5C27,33.46 29.46,31 32.5,31H45.2C46.9,31 48.5,31.78 49.55,33.12L52.6,37H75.5C78.54,37 81,39.46 81,42.5V71.5C81,74.54 78.54,77 75.5,77H32.5C29.46,77 27,74.54 27,71.5V36.5Z M34.8,41.2H73.2C74.2,41.2 75,42 75,43C75,44 74.2,44.8 73.2,44.8H34.8C33.8,44.8 33,44 33,43C33,42 33.8,41.2 34.8,41.2Z M38,54.5C38,53.67 38.67,53 39.5,53H53.5C54.33,53 55,53.67 55,54.5C55,55.33 54.33,56 53.5,56H41.5V60H50C50.83,60 51.5,60.67 51.5,61.5C51.5,62.33 50.83,63 50,63H41.5V68.5C41.5,69.33 40.83,70 40,70H39.5C38.67,70 38,69.33 38,68.5V54.5Z M68,61.5A3.2,3.2 0 1,1 61.6,61.5A3.2,3.2 0 1,1 68,61.5Z" />
-    </group>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M24,35C24,31.13 27.13,28 31,28H45.5C47.5,28 49.4,28.95 50.6,30.55L53.8,34.8H77C80.87,34.8 84,37.93 84,41.8V73C84,76.87 80.87,80 77,80H31C27.13,80 24,76.87 24,73V35ZM30.5,41.5C30.5,39.01 32.51,37 35,37H73C75.49,37 77.5,39.01 77.5,41.5V44.2H30.5V41.5ZM36,54.2C36,53.1 36.9,52.2 38,52.2H54C55.1,52.2 56,53.1 56,54.2C56,55.3 55.1,56.2 54,56.2H40.5V60.8H50.2C51.3,60.8 52.2,61.7 52.2,62.8C52.2,63.9 51.3,64.8 50.2,64.8H40.5V70.5C40.5,71.6 39.6,72.5 38.5,72.5H38C36.9,72.5 36,71.6 36,70.5V54.2Z" />
 </vector>

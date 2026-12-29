@@ -63,7 +63,7 @@ public final class MediaPlayerSession {
                     if (++removed >= 24) break;
                 }
             }
-            ed.putInt(key, posMs).apply();
+            ed.putInt(key, posMs).putString("__last_video_path__", path).putInt("__last_video_pos__", posMs).putInt("__last_video_dur__", durMs).apply();
         } catch (Throwable ignored) {}
     }
 
@@ -87,5 +87,40 @@ public final class MediaPlayerSession {
             String key = Integer.toHexString(path.hashCode()) + "_" + path.length();
             if (sp.contains(key)) sp.edit().remove(key).apply();
         } catch (Throwable ignored) {}
+    }
+
+    public static synchronized String getActivePath() {
+        if (activePaths != null && activeIndex >= 0 && activeIndex < activePaths.size()) {
+            return activePaths.get(activeIndex);
+        }
+        return null;
+    }
+
+    public static synchronized boolean isActiveAudio() {
+        return activeIsAudio && activePaths != null && !activePaths.isEmpty();
+    }
+
+    public static String getLastPlayedVideoPath(Context ctx) {
+        if (ctx == null) return null;
+        try {
+            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_RESUME, Context.MODE_PRIVATE);
+            return sp.getString("__last_video_path__", null);
+        } catch (Throwable ignored) { return null; }
+    }
+
+    public static int getLastPlayedVideoPos(Context ctx) {
+        if (ctx == null) return 0;
+        try {
+            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_RESUME, Context.MODE_PRIVATE);
+            return sp.getInt("__last_video_pos__", 0);
+        } catch (Throwable ignored) { return 0; }
+    }
+
+    public static int getLastPlayedVideoDur(Context ctx) {
+        if (ctx == null) return 0;
+        try {
+            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_RESUME, Context.MODE_PRIVATE);
+            return sp.getInt("__last_video_dur__", 0);
+        } catch (Throwable ignored) { return 0; }
     }
 }

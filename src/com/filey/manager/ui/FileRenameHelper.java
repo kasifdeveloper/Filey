@@ -89,7 +89,7 @@ public final class FileRenameHelper {
         final int onAccent = AccentPalette.getOnAccentColor(activity);
         final int danger = activity.getColor(R.color.kosh_brick);
         final int rim = activity.getColor(R.color.surface_rim);
-        final int inputFill = activity.getColor(R.color.bg_card_elevated);
+        final int inputFill = activity.getColor(R.color.fy_pill);
         final int textPrimary = activity.getColor(R.color.text_primary);
         final int textSecondary = activity.getColor(R.color.text_secondary);
         final int textTertiary = activity.getColor(R.color.text_tertiary);
@@ -116,7 +116,7 @@ public final class FileRenameHelper {
 
         final GradientDrawable inputBg = new GradientDrawable();
         inputBg.setColor(inputFill);
-        inputBg.setCornerRadius(ThemeHelper.dp(activity, 14));
+        inputBg.setCornerRadius(ThemeHelper.dp(activity, 20));
         inputBg.setStroke(ThemeHelper.dp(activity, 1.5f), accent);
         et.setBackground(inputBg);
 
@@ -212,8 +212,8 @@ public final class FileRenameHelper {
                     String msg = newExt.isEmpty()
                             ? ("Removing the \"" + originalExt + "\" extension may prevent apps from opening this file. Rename anyway?")
                             : ("Changing \"" + originalExt + "\" to \"" + newExt + "\" may make this file unreadable in some apps. Rename anyway?");
-                    KoshDialog.confirm(activity, R.drawable.ic_kosh_rename, true,
-                            "Change file extension?", msg, "Rename anyway",
+                    KoshDialog.confirm(activity, R.drawable.ic_fl_edit, true,
+                            "Change file extension?", msg, "Rename",
                             () -> executeSingleRename(activity, target, newName, cb));
                     return;
                 }
@@ -278,7 +278,7 @@ public final class FileRenameHelper {
         final int accent = AccentPalette.getAccentColor(activity);
         final int onAccent = AccentPalette.getOnAccentColor(activity);
         final int danger = activity.getColor(R.color.kosh_brick);
-        final int inputFill = activity.getColor(R.color.bg_card_elevated);
+        final int inputFill = activity.getColor(R.color.fy_pill);
         final int rim = activity.getColor(R.color.surface_rim);
         final int textPrimary = activity.getColor(R.color.text_primary);
         final int textSecondary = activity.getColor(R.color.text_secondary);
@@ -310,7 +310,7 @@ public final class FileRenameHelper {
 
         final GradientDrawable inputBg = new GradientDrawable();
         inputBg.setColor(inputFill);
-        inputBg.setCornerRadius(ThemeHelper.dp(activity, 14));
+        inputBg.setCornerRadius(ThemeHelper.dp(activity, 20));
         inputBg.setStroke(ThemeHelper.dp(activity, 1.5f), accent);
         et.setBackground(inputBg);
         et.setText(defaultPrefix);
@@ -410,7 +410,7 @@ public final class FileRenameHelper {
             dialog.dismiss();
 
             final AtomicBoolean cancel = new AtomicBoolean(false);
-            final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_rename, false,
+            final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_edit, false,
                     "Renaming " + targets.size() + " items\u2026", false, () -> cancel.set(true));
 
             IO.execute(() -> {
@@ -521,8 +521,8 @@ public final class FileRenameHelper {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(a.getColor(R.color.bg_card));
-        bg.setCornerRadius(ThemeHelper.dp(a, 24));
+        bg.setColor(a.getColor(R.color.fy_sheet));
+        bg.setCornerRadius(ThemeHelper.dp(a, 34));
         bg.setStroke(ThemeHelper.dp(a, 1), a.getColor(R.color.surface_rim));
         card.setBackground(bg);
         int pad = ThemeHelper.dp(a, 22);
@@ -536,9 +536,9 @@ public final class FileRenameHelper {
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         FrameLayout badge = new FrameLayout(a);
-        badge.setBackgroundResource(R.drawable.bg_flagship_icon_badge);
+        badge.setBackgroundResource(R.drawable.bg_fy_icon_badge_14);
         ImageView iv = new ImageView(a);
-        iv.setImageResource(R.drawable.ic_kosh_rename);
+        iv.setImageResource(R.drawable.ic_fl_edit);
         ThemeHelper.tintBadge(badge, iv, accent, a);
         badge.addView(iv, new FrameLayout.LayoutParams(
                 ThemeHelper.dp(a, 18), ThemeHelper.dp(a, 18), Gravity.CENTER));
@@ -583,7 +583,7 @@ public final class FileRenameHelper {
         tv.setTextSize(14f);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
-        tv.setBackgroundResource(R.drawable.bg_flagship_btn_tonal);
+        tv.setBackgroundResource(R.drawable.bg_fy_pill_28);
         ThemeHelper.applyPressScale(tv);
         return tv;
     }
@@ -597,7 +597,7 @@ public final class FileRenameHelper {
         tv.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius(ThemeHelper.dp(a, 22));
+        bg.setCornerRadius(ThemeHelper.dp(a, 26));
         tv.setBackground(bg);
         ThemeHelper.applyPressScale(tv);
         return tv;

@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.RectF;
 import android.graphics.Typeface;
@@ -71,106 +72,81 @@ public final class KoshProgressSheet {
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
-        int accent = danger ? Color.parseColor("#EF5350") : AccentPalette.getAccentColor(activity);
-        int accentBg = danger
-                ? Color.argb(38, 239, 83, 80)
-                : ThemeHelper.withAlpha(accent, 34);
-        int trackColor = ThemeHelper.withAlpha(accent, 42);
+        // Theme-first harmonious accent color everywhere (beauty > forced red)
+        int accent = AccentPalette.getAccentColor(activity);
+        int trackColor = ThemeHelper.withAlpha(accent, ThemeHelper.isNightActive(activity) ? 54 : 44);
 
         LinearLayout card = new LinearLayout(activity);
         this.cardView = card;
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(activity.getColor(R.color.bg_card));
-        cardBg.setCornerRadius(ThemeHelper.dp(activity, 24));
-        cardBg.setStroke(ThemeHelper.dp(activity, 1), activity.getColor(R.color.surface_rim));
+        cardBg.setColor(activity.getColor(R.color.fy_sheet));
+        cardBg.setCornerRadius(ThemeHelper.dp(activity, 28));
         card.setBackground(cardBg);
-        int pad = ThemeHelper.dp(activity, 22);
-        card.setPadding(pad, pad, pad, ThemeHelper.dp(activity, 18));
+        int padH = ThemeHelper.dp(activity, 24);
+        card.setPadding(padH, ThemeHelper.dp(activity, 24), padH, ThemeHelper.dp(activity, 18));
 
-        // Header row: icon badge + title & current filename
-        LinearLayout header = new LinearLayout(activity);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-
-        FrameLayout iconBox = new FrameLayout(activity);
-        GradientDrawable iconBg = new GradientDrawable();
-        iconBg.setColor(accentBg);
-        iconBg.setCornerRadius(ThemeHelper.dp(activity, 14));
-        iconBox.setBackground(iconBg);
-        int boxSz = ThemeHelper.dp(activity, 44);
-        ImageView iv = new ImageView(activity);
-        this.ivHeaderIcon = iv;
-        iv.setImageResource(iconRes);
-        iv.setColorFilter(accent);
-        int iconSz = ThemeHelper.dp(activity, 22);
-        iconBox.addView(iv, new FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER));
-        header.addView(iconBox, new LinearLayout.LayoutParams(boxSz, boxSz));
-
-        LinearLayout textCol = new LinearLayout(activity);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ThemeHelper.dp(activity, 14);
+        // Clean Google Files-style centered dialog header (minimal, zero clutter)
+        this.ivHeaderIcon = null;
 
         tvTitle = new TextView(activity);
-        tvTitle.setText(initialTitle != null ? initialTitle : "Working…");
+        tvTitle.setText(stripTrailingDots(initialTitle != null ? initialTitle : "Working"));
         tvTitle.setTextColor(activity.getColor(R.color.text_primary));
-        tvTitle.setTextSize(16.5f);
+        tvTitle.setTextSize(21f);
         tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
         tvTitle.setSingleLine(true);
         tvTitle.setEllipsize(TextUtils.TruncateAt.END);
-        textCol.addView(tvTitle);
+        card.addView(tvTitle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Compact telemetry + filename row right beneath title (Google Files "4.9 MB/6.6 MB" style)
+        LinearLayout subRow = new LinearLayout(activity);
+        subRow.setOrientation(LinearLayout.HORIZONTAL);
+        subRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srlp.topMargin = ThemeHelper.dp(activity, 10);
+
+        tvTelemetry = new TextView(activity);
+        tvTelemetry.setText("Preparing…");
+        tvTelemetry.setTextColor(activity.getColor(R.color.text_secondary));
+        tvTelemetry.setTextSize(13.5f);
+        tvTelemetry.setSingleLine(true);
+        tvTelemetry.setEllipsize(TextUtils.TruncateAt.END);
+        subRow.addView(tvTelemetry, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        tvPercent = new TextView(activity);
+        tvPercent.setText("0%");
+        tvPercent.setVisibility(View.GONE);
+        tvPercent.setTextColor(accent);
+        tvPercent.setTextSize(13.5f);
+        tvPercent.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams pctLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pctLp.leftMargin = ThemeHelper.dp(activity, 10);
+        subRow.addView(tvPercent, pctLp);
+        card.addView(subRow, srlp);
 
         tvSubtitle = new TextView(activity);
-        tvSubtitle.setText("Preparing…");
+        tvSubtitle.setText("");
+        tvSubtitle.setVisibility(View.GONE);
         tvSubtitle.setTextColor(activity.getColor(R.color.text_secondary));
-        tvSubtitle.setTextSize(12.5f);
+        tvSubtitle.setTextSize(12f);
+        tvSubtitle.setAlpha(0.75f);
         tvSubtitle.setSingleLine(true);
         tvSubtitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = ThemeHelper.dp(activity, 2);
-        textCol.addView(tvSubtitle, slp);
+        card.addView(tvSubtitle, slp);
 
-        header.addView(textCol, tlp);
-        card.addView(header);
-
-        // Smooth rounded progress bar — locked 1:1 with tvPercent on every frame
+        // Material 3 Expressive Wavy Progress Track (4dp gap + right stop dot)
         progressView = new SmoothProgressTrackView(activity, accent, trackColor);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 8));
-        plp.topMargin = ThemeHelper.dp(activity, 18);
+                ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 18));
+        plp.topMargin = ThemeHelper.dp(activity, 14);
         card.addView(progressView, plp);
-
-        // Telemetry row: left = count/bytes/speed/ETA, right = %
-        LinearLayout metaRow = new LinearLayout(activity);
-        metaRow.setOrientation(LinearLayout.HORIZONTAL);
-        metaRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        mlp.topMargin = ThemeHelper.dp(activity, 9);
-
-        tvTelemetry = new TextView(activity);
-        tvTelemetry.setText("");
-        tvTelemetry.setTextColor(activity.getColor(R.color.text_secondary));
-        tvTelemetry.setTextSize(12f);
-        tvTelemetry.setSingleLine(true);
-        tvTelemetry.setEllipsize(TextUtils.TruncateAt.END);
-        metaRow.addView(tvTelemetry, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        tvPercent = new TextView(activity);
-        tvPercent.setText("0%");
-        tvPercent.setTextColor(accent);
-        tvPercent.setTextSize(12.5f);
-        tvPercent.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams pctLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pctLp.leftMargin = ThemeHelper.dp(activity, 10);
-        metaRow.addView(tvPercent, pctLp);
-
-        card.addView(metaRow, mlp);
 
         progressView.setOnDisplayProgressChanged(frac -> {
             if (!dismissed) {
@@ -179,27 +155,27 @@ public final class KoshProgressSheet {
             }
         });
 
-        // Action row: Hide (optional) + Cancel
+        // Clean Google Files-style bottom-right text actions (Hide / Cancel)
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        brp.topMargin = ThemeHelper.dp(activity, 16);
+        brp.topMargin = ThemeHelper.dp(activity, 20);
 
         if (allowHide) {
-            btnHide = makeOutlinePill(activity, "Hide");
+            btnHide = makeMinimalActionText(activity, "Hide", activity.getColor(R.color.text_secondary));
             btnHide.setOnClickListener(v -> dismissImmediately());
             LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 38));
-            hlp.rightMargin = ThemeHelper.dp(activity, 8);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 40));
+            if (onCancel != null) hlp.rightMargin = ThemeHelper.dp(activity, 8);
             btnRow.addView(btnHide, hlp);
         } else {
             btnHide = null;
         }
 
         if (onCancel != null) {
-            btnCancel = makeOutlinePill(activity, "Cancel");
+            btnCancel = makeMinimalActionText(activity, "Cancel", accent);
             btnCancel.setOnClickListener(v -> {
                 cancelled = true;
                 btnCancel.setEnabled(false);
@@ -208,7 +184,7 @@ public final class KoshProgressSheet {
                 onCancel.run();
             });
             btnRow.addView(btnCancel, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 38)));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 40)));
         } else {
             btnCancel = null;
         }
@@ -218,12 +194,11 @@ public final class KoshProgressSheet {
         }
 
         FrameLayout wrapper = new FrameLayout(activity);
-        int side = ThemeHelper.dp(activity, 20);
-        int bottom = ThemeHelper.dp(activity, 28);
-        wrapper.setPadding(side, side, side, bottom);
+        int marginH = ThemeHelper.dp(activity, 26);
+        wrapper.setPadding(marginH, 0, marginH, 0);
         wrapper.addView(card, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM));
+                Gravity.CENTER));
 
         dialog.setContentView(wrapper);
         Window w = dialog.getWindow();
@@ -231,26 +206,55 @@ public final class KoshProgressSheet {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             w.setWindowAnimations(0);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setGravity(Gravity.BOTTOM);
+            w.setGravity(Gravity.CENTER);
             WindowManager.LayoutParams lp = w.getAttributes();
-            lp.dimAmount = MotionSpec.isReducedMotion(activity) ? 0.52f : 0f;
+            lp.dimAmount = MotionSpec.isReducedMotion(activity) ? 0.56f : 0f;
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
 
         if (!MotionSpec.isReducedMotion(activity)) {
-            card.setAlpha(1f);
-            card.setScaleX(1f);
-            card.setScaleY(1f);
-            card.setTranslationY(ThemeHelper.dp(activity, 220));
-            MotionSpec.animateWindowDim(w, 0f, 0.52f, 185L, MotionSpec.EMPHASIZED_DECEL);
+            card.setAlpha(0f);
+            card.setScaleX(0.94f);
+            card.setScaleY(0.94f);
+            MotionSpec.animateWindowDim(w, 0f, 0.56f, 175L, MotionSpec.EMPHASIZED_DECEL);
             card.animate()
-                    .translationY(0f)
-                    .setDuration(185L)
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(175L)
                     .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
                     .withLayer()
                     .start();
         }
+    }
+
+    private static String stripTrailingDots(String s) {
+        if (s == null) return "";
+        String t = s.trim();
+        while (t.endsWith(".") || t.endsWith("\u2026")) {
+            t = t.substring(0, t.length() - 1).trim();
+        }
+        return t;
+    }
+
+    private static TextView makeMinimalActionText(Activity a, String label, int color) {
+        TextView tv = new TextView(a);
+        tv.setText(label);
+        tv.setTextColor(color);
+        tv.setTextSize(14.5f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setGravity(Gravity.CENTER);
+        int ph = ThemeHelper.dp(a, 14);
+        tv.setPadding(ph, 0, ph, 0);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(ThemeHelper.dp(a, 20));
+        int rip = ThemeHelper.withAlpha(color, 36);
+        tv.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(rip), null, mask));
+        ThemeHelper.applyPressScale(tv);
+        return tv;
     }
 
     public static KoshProgressSheet show(Activity activity, int iconRes, boolean danger,
@@ -351,7 +355,7 @@ public final class KoshProgressSheet {
         lastTargetPercent = clamped;
         MAIN.post(() -> {
             if (dismissed || finishing || activity.isFinishing() || activity.isDestroyed()) return;
-            if (title != null && !title.isEmpty()) tvTitle.setText(title);
+            if (title != null && !title.isEmpty()) tvTitle.setText(stripTrailingDots(title));
             if (subtitle != null && !subtitle.isEmpty()) tvSubtitle.setText(subtitle);
             if (telemetry != null) tvTelemetry.setText(telemetry);
             progressView.setIndeterminate(false);
@@ -363,7 +367,7 @@ public final class KoshProgressSheet {
         if (dismissed || finishing) return;
         MAIN.post(() -> {
             if (dismissed || finishing || activity.isFinishing() || activity.isDestroyed()) return;
-            if (title != null && !title.isEmpty()) tvTitle.setText(title);
+            if (title != null && !title.isEmpty()) tvTitle.setText(stripTrailingDots(title));
             if (subtitle != null && !subtitle.isEmpty()) tvSubtitle.setText(subtitle);
             tvPercent.setText("");
             progressView.setIndeterminate(true);
@@ -395,9 +399,9 @@ public final class KoshProgressSheet {
                 tvPercent.setText("100%");
                 progressView.stopShimmer();
                 if (!isDanger && ivHeaderIcon != null && !MotionSpec.isReducedMotion(activity)) {
-                    ivHeaderIcon.setImageResource(R.drawable.ic_kosh_check);
-                    ivHeaderIcon.setScaleX(0.55f);
-                    ivHeaderIcon.setScaleY(0.55f);
+                    if (ivHeaderIcon != null) ivHeaderIcon.setImageResource(R.drawable.ic_fl_check);
+                    if (ivHeaderIcon != null) ivHeaderIcon.setScaleX(0.55f);
+                    if (ivHeaderIcon != null) ivHeaderIcon.setScaleY(0.55f);
                     ivHeaderIcon.animate()
                             .scaleX(1f)
                             .scaleY(1f)
@@ -448,6 +452,17 @@ public final class KoshProgressSheet {
         });
     }
 
+    private static void attachPillIcon(Activity a, TextView tv, int iconRes, int tint) {
+        android.graphics.drawable.Drawable dr = a.getDrawable(iconRes);
+        if (dr == null) return;
+        dr = dr.mutate();
+        int sz = ThemeHelper.dp(a, 16);
+        dr.setBounds(0, 0, sz, sz);
+        dr.setTint(tint);
+        tv.setCompoundDrawables(dr, null, null, null);
+        tv.setCompoundDrawablePadding(ThemeHelper.dp(a, 6));
+    }
+
     private static TextView makeOutlinePill(Activity a, String label) {
         TextView tv = new TextView(a);
         tv.setText(label);
@@ -458,8 +473,8 @@ public final class KoshProgressSheet {
         int hPad = ThemeHelper.dp(a, 18);
         tv.setPadding(hPad, 0, hPad, 0);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(a.getColor(R.color.bg_card_elevated));
-        bg.setCornerRadius(ThemeHelper.dp(a, 19));
+        bg.setColor(a.getColor(R.color.fy_pill));
+        bg.setCornerRadius(ThemeHelper.dp(a, 26));
         bg.setStroke(ThemeHelper.dp(a, 1), a.getColor(R.color.surface_rim));
         tv.setBackground(bg);
         ThemeHelper.applyPressScale(tv);
@@ -485,6 +500,14 @@ public final class KoshProgressSheet {
         private float displayProgress = 0f;
         private float targetProgress = 0f;
         private boolean indeterminate = false;
+        private boolean multiItemMode = false;
+
+        void setMultiItemMode(boolean multi) {
+            if (this.multiItemMode != multi) {
+                this.multiItemMode = multi;
+                invalidate();
+            }
+        }
         private float sweepPhase = 0f;
         private float shimmerPhase = 0f;
         private ValueAnimator chaseAnim;
@@ -632,42 +655,81 @@ public final class KoshProgressSheet {
             super.onDetachedFromWindow();
         }
 
+        private final Path wavePath = new Path();
+        private final Paint waveStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint trackStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+
         @Override
         protected void onDraw(Canvas canvas) {
             float w = getWidth();
             float h = getHeight();
             if (w <= 0f || h <= 0f) return;
-            float r = h / 2f;
-            trackRect.set(0f, 0f, w, h);
-            canvas.drawRoundRect(trackRect, r, r, trackPaint);
+
+            float cy = h * 0.5f;
+            float strokeW = ThemeHelper.dp(getContext(), 4.6f);
+            float amp = ThemeHelper.dp(getContext(), 1.65f);
+            float wavelength = ThemeHelper.dp(getContext(), 26f);
+            float pad = strokeW * 0.65f;
+
+            trackStroke.setStyle(Paint.Style.STROKE);
+            trackStroke.setStrokeWidth(strokeW);
+            trackStroke.setStrokeCap(Paint.Cap.ROUND);
+            trackStroke.setColor(trackPaint.getColor());
+
+            waveStroke.setStyle(Paint.Style.STROKE);
+            waveStroke.setStrokeWidth(strokeW);
+            waveStroke.setStrokeCap(Paint.Cap.ROUND);
+            waveStroke.setStrokeJoin(Paint.Join.ROUND);
+            waveStroke.setColor(fillPaint.getColor());
 
             if (indeterminate) {
-                float segW = w * 0.34f;
+                canvas.drawLine(pad, cy, w - pad, cy, trackStroke);
+                float segW = w * 0.36f;
                 float start = (sweepPhase * (w + segW)) - segW;
-                float left = Math.max(0f, start);
-                float right = Math.min(w, start + segW);
-                if (right > left) {
-                    fillRect.set(left, 0f, right, h);
-                    canvas.drawRoundRect(fillRect, r, r, fillPaint);
+                float left = Math.max(pad, start);
+                float right = Math.min(w - pad, start + segW);
+                if (right > left + strokeW) {
+                    drawWaveSegment(canvas, left, right, cy, amp, wavelength, sweepPhase * (float) (Math.PI * 4.0));
                 }
-            } else if (displayProgress > 0.001f) {
-                float fillW = Math.min(w, Math.max(h, w * displayProgress));
-                fillRect.set(0f, 0f, fillW, h);
-                canvas.drawRoundRect(fillRect, r, r, fillPaint);
-                if (shimmerAnim != null && shimmerAnim.isRunning() && displayProgress < 0.995f && fillW > h * 2f) {
-                    float bandW = Math.max(h * 3f, fillW * 0.32f);
-                    float cx = -bandW + (fillW + bandW * 2f) * shimmerPhase;
-                    shimmerPaint.setShader(new LinearGradient(
-                            cx - bandW * 0.5f, 0f, cx + bandW * 0.5f, 0f,
-                            new int[]{0x00FFFFFF, 0x48FFFFFF, 0x00FFFFFF},
-                            new float[]{0f, 0.5f, 1f},
-                            Shader.TileMode.CLAMP));
-                    canvas.save();
-                    canvas.clipRect(0f, 0f, fillW, h);
-                    canvas.drawRoundRect(fillRect, r, r, shimmerPaint);
-                    canvas.restore();
+                return;
+            }
+
+            float activeRight = pad + (w - 2f * pad) * Math.max(0f, Math.min(1f, displayProgress));
+            // Exact visible 4dp air gap between rounded caps of filled wave and unfilled track
+            float visualGap = ThemeHelper.dp(getContext(), 4f) + strokeW;
+
+            // Calm straight remaining track + Google Files M3 end stop-dot
+            if (activeRight + visualGap < w - pad) {
+                float trackStart = displayProgress > 0.005f ? (activeRight + visualGap) : pad;
+                canvas.drawLine(trackStart, cy, w - pad, cy, trackStroke);
+                canvas.drawCircle(w - pad, cy, strokeW * 0.48f, fillPaint);
+            }
+
+            // Calm low-amplitude Google Files wavy progress bar (active for both single & multi-item)
+            if (displayProgress > 0.005f && activeRight > pad) {
+                float phase = shimmerPhase * (float) (Math.PI * 2.0);
+                drawWaveSegment(canvas, pad, activeRight, cy, amp, wavelength, phase);
+            }
+        }
+
+        private void drawWaveSegment(Canvas canvas, float startX, float endX, float cy,
+                                     float amp, float wavelength, float phase) {
+            wavePath.reset();
+            float step = 3f;
+            float twoPiOverLambda = (float) (Math.PI * 2.0) / wavelength;
+            boolean first = true;
+            for (float x = startX; x <= endX; x += step) {
+                float y = cy + amp * (float) Math.sin((x * twoPiOverLambda) - phase);
+                if (first) {
+                    wavePath.moveTo(x, y);
+                    first = false;
+                } else {
+                    wavePath.lineTo(x, y);
                 }
             }
+            float endY = cy + amp * (float) Math.sin((endX * twoPiOverLambda) - phase);
+            wavePath.lineTo(endX, endY);
+            canvas.drawPath(wavePath, waveStroke);
         }
     }
 }

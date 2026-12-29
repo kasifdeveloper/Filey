@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -16,8 +17,13 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
+import android.os.Build;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -33,6 +39,8 @@ import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FileRouter;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.HtmlThemeInjector;
+import com.filey.manager.util.MarkdownRenderer;
 import com.filey.manager.util.MimeUtils;
 import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
@@ -60,6 +68,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class TextOverlayController {
     public static final String EXTRA_PATH = "path";
     private static final int MAX_READ_BYTES = 10 * 1024 * 1024; // 10 MB safe virtualized read
+    private static final int MAX_HEAVY_HTML_SOURCE_BYTES = 512 * 1024; // 512 KB cap for heavy HTML source view
     private static final int MAX_EDIT_CHARS = 512_000;          // 512 KB inline EditText safety cap
 
     private static final int BACKDROP_GRID = 0;
@@ -84,6 +93,7 @@ public class TextOverlayController {
     private boolean truncated = false;
     private boolean isSvg = false;
     private boolean isHtml = false;
+    private boolean isMarkdown = false;
     private boolean previewMode = false;
     private boolean sourceLoaded = false;
     private boolean sourceLoading = false;
@@ -116,10 +126,18 @@ public class TextOverlayController {
         this.activity = activity;
         this.onClose = onClose;
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_text_viewer, parent, false);
+        AccentPalette.applyToTree(this.rootView);
         this.rootView.setClickable(true);
 
         bindViews();
-        configureWebView();
+        if (sourceList != null) {
+            sourceList.setVerticalScrollBarEnabled(false);
+            sourceList.setHorizontalScrollBarEnabled(false);
+        }
+        if (editorScroll != null) {
+            editorScroll.setVerticalScrollBarEnabled(false);
+            editorScroll.setHorizontalScrollBarEnabled(false);
+        }
         wireActions();
     }
 
@@ -161,14 +179,17 @@ public class TextOverlayController {
         ext = dot >= 0 ? lower.substring(dot + 1) : "";
         isSvg = "svg".equals(ext);
         isHtml = "html".equals(ext) || "htm".equals(ext) || "xhtml".equals(ext);
-        previewMode = isSvg || isHtml;
-        webPreview.getSettings().setJavaScriptEnabled(true);
+        isMarkdown = "md".equals(ext) || "markdown".equals(ext) || "mdown".equals(ext) || "mkd".equals(ext);
+        previewMode = isSvg || isHtml || isMarkdown;
+        if (webPreview != null) {
+            webPreview.getSettings().setJavaScriptEnabled(true);
+        }
 
         tvTitle.setText(file.getName());
         tvSub.setText(FormatUtils.formatSize(file.length()) + " \u00B7 " + formatTypeBadge());
         tvLines.setText("Loading...");
 
-        modeBar.setVisibility((isSvg || isHtml) ? View.VISIBLE : View.GONE);
+        modeBar.setVisibility((isSvg || isHtml || isMarkdown) ? View.VISIBLE : View.GONE);
         btnSvgBackdrop.setVisibility(isSvg ? View.VISIBLE : View.GONE);
         btnOpenWith.setVisibility(View.VISIBLE);
         updateSvgBackdropLabel();
@@ -176,7 +197,12 @@ public class TextOverlayController {
         applyModeUi();
         if (isHtml && previewMode) {
             updateMetadataHeader();
-            renderPreviewStage();
+            final int htmlGen = loadGen.get();
+            main.post(() -> {
+                if (showing && htmlGen == loadGen.get() && !activity.isFinishing() && !activity.isDestroyed()) {
+                    renderPreviewStage();
+                }
+            });
         } else {
             loadFileAsync();
         }
@@ -196,11 +222,7 @@ public class TextOverlayController {
         sourceAdapter.clearData();
         rawText = "";
         sourceLines = Collections.emptyList();
-        try {
-            webPreview.setVisibility(View.GONE);
-            webPreview.stopLoading();
-            webPreview.loadUrl("about:blank");
-        } catch (Throwable ignored) {}
+        teardownWebPreview();
         if (onClose != null) onClose.run();
     }
 
@@ -211,10 +233,7 @@ public class TextOverlayController {
         sourceAdapter.clearData();
         rawText = "";
         sourceLines = Collections.emptyList();
-        try {
-            webPreview.stopLoading();
-            webPreview.destroy();
-        } catch (Throwable ignored) {}
+        teardownWebPreview();
         try {
             io.shutdownNow();
         } catch (Throwable ignored) {}
@@ -243,7 +262,7 @@ public class TextOverlayController {
         btnOpenWith = rootView.findViewById(R.id.btn_open_with);
 
         previewStage = rootView.findViewById(R.id.txt_preview_stage);
-        webPreview = rootView.findViewById(R.id.txt_web_preview);
+        // webPreview is lazily instantiated in ensureWebPreview() only for HTML/SVG
 
         sourceList = rootView.findViewById(R.id.txt_source_list);
         sourceAdapter = new SourceCodeAdapter(activity);
@@ -276,11 +295,46 @@ public class TextOverlayController {
         btnBack.setOnClickListener(v -> handleBackNavigation());
     }
 
+    private WebView ensureWebPreview() {
+        if (webPreview == null && previewStage != null) {
+            webPreview = new WebView(activity);
+            webPreview.setVerticalScrollBarEnabled(false);
+            webPreview.setHorizontalScrollBarEnabled(false);
+            previewStage.addView(webPreview, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            configureWebView();
+        }
+        return webPreview;
+    }
+
+    private void teardownWebPreview() {
+        if (webPreview == null) return;
+        WebView wv = webPreview;
+        webPreview = null;
+        try {
+            wv.stopLoading();
+            wv.onPause();
+            wv.loadUrl("about:blank");
+            wv.clearHistory();
+            wv.setWebChromeClient(null);
+            wv.setWebViewClient(new WebViewClient());
+            if (wv.getParent() instanceof ViewGroup) {
+                ((ViewGroup) wv.getParent()).removeView(wv);
+            }
+            wv.destroy();
+        } catch (Throwable ignored) {}
+    }
+
+    @SuppressWarnings("deprecation")
     private void configureWebView() {
-        webPreview.setBackgroundColor(Color.TRANSPARENT);
+        if (webPreview == null) return;
+        webPreview.setBackgroundColor(activity.getColor(R.color.fy_card));
+        webPreview.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         WebSettings ws = webPreview.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         ws.setBuiltInZoomControls(true);
         ws.setDisplayZoomControls(false);
         ws.setSupportZoom(true);
@@ -288,6 +342,44 @@ public class TextOverlayController {
         ws.setLoadWithOverviewMode(true);
         ws.setAllowFileAccess(true);
         ws.setAllowContentAccess(true);
+        ws.setAllowFileAccessFromFileURLs(true);
+        ws.setAllowUniversalAccessFromFileURLs(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setBlockNetworkLoads(false);
+        ws.setBlockNetworkImage(false);
+        webPreview.setWebChromeClient(new WebChromeClient());
+        webPreview.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (isHtml) {
+                    HtmlThemeInjector.injectFallbackCssVariables(view, activity);
+                }
+            }
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request != null && request.getUrl() != null) {
+                    String scheme = request.getUrl().getScheme();
+                    if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) || "mailto".equalsIgnoreCase(scheme)) {
+                        try {
+                            Intent extIntent = new Intent(Intent.ACTION_VIEW, request.getUrl());
+                            activity.startActivity(extIntent);
+                            return true;
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                return false;
+            }
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                teardownWebPreview();
+                if (showing && !activity.isFinishing() && !activity.isDestroyed()) {
+                    Toast.makeText(activity, "Heavy page ran out of memory — try Open with", Toast.LENGTH_LONG).show();
+                }
+                return true;
+            }
+        });
     }
 
     private void wireActions() {
@@ -348,6 +440,12 @@ public class TextOverlayController {
 
         btnModeSource.setOnClickListener(v -> {
             previewMode = false;
+            if (webPreview != null) {
+                try {
+                    webPreview.stopLoading();
+                    webPreview.onPause();
+                } catch (Throwable ignored) {}
+            }
             applyModeUi();
             if (!sourceLoaded && !sourceLoading) {
                 tvLines.setText("Loading source...");
@@ -399,9 +497,9 @@ public class TextOverlayController {
                     file.getName(), file.getAbsolutePath(), file.length(), file.lastModified(),
                     false, MimeUtils.guessMime(file.getName()), 0);
             FileActionMenuHelper.ExtraAction extra = previewMode
-                    ? new FileActionMenuHelper.ExtraAction(R.drawable.ic_kosh_external, "Open with...", this::openExternally)
-                    : new FileActionMenuHelper.ExtraAction(R.drawable.ic_kosh_list,
-                            showLineNumbers ? "Hide line numbers" : "Show line numbers", () -> {
+                    ? new FileActionMenuHelper.ExtraAction(R.drawable.ic_lu_external_link, "Open with", this::openExternally)
+                    : new FileActionMenuHelper.ExtraAction(R.drawable.ic_lu_list,
+                            showLineNumbers ? "Hide lines" : "Line nums", () -> {
                                 showLineNumbers = !showLineNumbers;
                                 sourceAdapter.setShowLineNumbers(showLineNumbers);
                             });
@@ -430,24 +528,42 @@ public class TextOverlayController {
         final File target = file;
         final String targetExt = ext;
         final boolean dark = ThemeHelper.isNightActive(activity);
+        final int readCap = (isHtml && target.length() > MAX_HEAVY_HTML_SOURCE_BYTES)
+                ? MAX_HEAVY_HTML_SOURCE_BYTES : MAX_READ_BYTES;
         sourceLoading = true;
 
         io.execute(() -> {
+            final int FAST_CHUNK_BYTES = 65536;
+            boolean streamedFirstChunk = false;
             String loaded;
             boolean wasTrunc = false;
             try (FileInputStream fis = new FileInputStream(target);
-                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream(Math.min((int) Math.max(4096L, Math.min(target.length(), readCap)), 262144))) {
                 byte[] buf = new byte[32768];
                 int n;
                 int total = 0;
                 while ((n = fis.read(buf)) > 0) {
                     if (gen != loadGen.get()) return;
-                    int take = Math.min(n, MAX_READ_BYTES - total);
+                    int take = Math.min(n, readCap - total);
                     if (take > 0) {
                         bos.write(buf, 0, take);
                         total += take;
                     }
-                    if (total >= MAX_READ_BYTES) {
+                    // Stage 1 (<15ms): render first 64 KB immediately for heavy non-preview text/JSON/MD files
+                    if (!streamedFirstChunk && !previewMode && total >= FAST_CHUNK_BYTES && target.length() > FAST_CHUNK_BYTES * 2L) {
+                        streamedFirstChunk = true;
+                        final String firstText = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                        final int firstLines = countLines(firstText);
+                        final List<SourceCodeAdapter.SourceLine> firstRows = SourceCodeAdapter.splitToLines(firstText);
+                        main.post(() -> {
+                            if (gen != loadGen.get() || !showing || activity.isFinishing() || activity.isDestroyed()) return;
+                            sourceLines = firstRows;
+                            lineCount = firstLines;
+                            sourceAdapter.setData(firstRows, targetExt, dark, firstLines);
+                            tvLines.setText("Loading full file...");
+                        });
+                    }
+                    if (total >= readCap) {
                         wasTrunc = fis.read() != -1;
                         break;
                     }
@@ -462,9 +578,16 @@ public class TextOverlayController {
             final boolean isTrunc = wasTrunc;
             final int lines = countLines(text);
             final List<SourceCodeAdapter.SourceLine> splitRows = SourceCodeAdapter.splitToLines(text);
+            final boolean preserveScroll = streamedFirstChunk;
 
             main.post(() -> {
                 if (gen != loadGen.get() || !showing || activity.isFinishing() || activity.isDestroyed()) return;
+                int savedPos = 0, savedTop = 0;
+                if (preserveScroll && sourceList != null) {
+                    savedPos = sourceList.getFirstVisiblePosition();
+                    View firstChild = sourceList.getChildAt(0);
+                    savedTop = firstChild != null ? firstChild.getTop() : 0;
+                }
                 rawText = text;
                 lineCount = lines;
                 truncated = isTrunc;
@@ -472,6 +595,9 @@ public class TextOverlayController {
                 sourceLoaded = true;
                 sourceLoading = false;
                 sourceAdapter.setData(splitRows, targetExt, dark, lines);
+                if (preserveScroll && sourceList != null && savedPos > 0) {
+                    sourceList.setSelectionFromTop(savedPos, savedTop);
+                }
                 updateMetadataHeader();
                 if (previewMode) {
                     renderPreviewStage();
@@ -481,12 +607,12 @@ public class TextOverlayController {
     }
 
     private void updateMetadataHeader() {
-        String truncNote = truncated ? " \u00B7 First 10 MB" : "";
+        String truncNote = truncated ? (isHtml ? " \u00B7 First 512 KB" : " \u00B7 First 10 MB") : "";
         tvSub.setText(FormatUtils.formatSize(file.length()) + " \u00B7 " + formatTypeBadge() + truncNote);
         if (editMode) {
             tvLines.setText(hasUnsavedEdits ? "Editing \u00B7 Unsaved changes" : "Editing \u00B7 " + lineCount + " lines");
         } else if (previewMode) {
-            tvLines.setText(isSvg ? "SVG" : "HTML");
+            tvLines.setText(isSvg ? "SVG" : (isMarkdown ? "Markdown" : "HTML"));
         } else if (sourceLoaded) {
             tvLines.setText(lineCount + (lineCount == 1 ? " line" : " lines") );
         } else {
@@ -499,7 +625,7 @@ public class TextOverlayController {
         int onAccent = AccentPalette.getOnAccentColor(activity);
         int textSec = activity.getColor(R.color.text_secondary);
 
-        if (isSvg || isHtml) {
+        if (isSvg || isHtml || isMarkdown) {
             styleModePill(btnModePreview, previewMode && !editMode, accent, onAccent, textSec);
             styleModePill(btnModeSource, !previewMode || editMode, accent, onAccent, textSec);
             btnSvgBackdrop.setVisibility((isSvg && previewMode && !editMode) ? View.VISIBLE : View.GONE);
@@ -516,26 +642,30 @@ public class TextOverlayController {
         btnWrap.setVisibility(editMode ? View.GONE : textToolsVis);
         btnSearch.setVisibility(editMode ? View.GONE : textToolsVis);
 
-        ivEdit.setImageResource(editMode ? R.drawable.ic_kosh_check : R.drawable.ic_kosh_pen);
+        ivEdit.setImageResource(editMode ? R.drawable.ic_fl_check : R.drawable.ic_fl_edit);
         ivEdit.setColorFilter(editMode ? accent : activity.getColor(R.color.text_primary));
         updateMetadataHeader();
     }
 
     private void styleModePill(TextView pill, boolean selected, int accent, int onAccent, int textSec) {
+        int fg = selected ? onAccent : textSec;
         if (selected) {
             GradientDrawable gd = new GradientDrawable();
             gd.setColor(accent);
             gd.setCornerRadius(ThemeHelper.dp(activity, 16f));
             pill.setBackground(gd);
-            pill.setTextColor(onAccent);
         } else {
-            pill.setBackgroundResource(R.drawable.bg_flagship_card);
-            pill.setTextColor(textSec);
+            pill.setBackgroundResource(R.drawable.bg_fy_card_28);
         }
+        pill.setTextColor(fg);
+        pill.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(fg));
     }
 
     private void renderPreviewStage() {
-        webPreview.setVisibility(View.VISIBLE);
+        WebView wv = ensureWebPreview();
+        if (wv == null) return;
+        wv.setVisibility(View.VISIBLE);
+        try { wv.onResume(); } catch (Throwable ignored) {}
         if (isSvg) {
             String bgCss;
             if (svgBackdrop == BACKDROP_LIGHT) {
@@ -565,8 +695,20 @@ public class TextOverlayController {
                     : "file:///";
             webPreview.loadDataWithBaseURL(base, html, "text/html", "UTF-8", null);
         } else if (isHtml) {
+            WebSettings htmlWs = webPreview.getSettings();
+            htmlWs.setUseWideViewPort(true);
+            htmlWs.setLoadWithOverviewMode(true);
             String fileUrl = "file://" + Uri.encode(file.getAbsolutePath(), "/");
             webPreview.loadUrl(fileUrl);
+        } else if (isMarkdown) {
+            WebSettings mdWs = webPreview.getSettings();
+            mdWs.setUseWideViewPort(false);
+            mdWs.setLoadWithOverviewMode(false);
+            String mdHtml = MarkdownRenderer.renderToHtml(activity, rawText);
+            String base = file.getParentFile() != null
+                    ? ("file://" + Uri.encode(file.getParentFile().getAbsolutePath(), "/") + "/")
+                    : "file:///";
+            webPreview.loadDataWithBaseURL(base, mdHtml, "text/html", "UTF-8", null);
         }
     }
 
@@ -717,7 +859,7 @@ public class TextOverlayController {
         }
         KoshDialog.confirm(
                 activity,
-                R.drawable.ic_kosh_pen,
+                R.drawable.ic_fl_edit,
                 true,
                 "Unsaved changes",
                 "Discard your edits to " + file.getName() + "?",
@@ -763,6 +905,7 @@ public class TextOverlayController {
     private String formatTypeBadge() {
         if (isSvg) return "SVG Vector";
         if (isHtml) return "HTML";
+        if (isMarkdown) return "Markdown";
         if (ext.isEmpty()) return "Plain Text";
         return ext.toUpperCase(Locale.US);
     }

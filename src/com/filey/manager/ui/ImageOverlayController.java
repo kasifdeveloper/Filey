@@ -81,7 +81,7 @@ public final class ImageOverlayController {
     private final Activity activity;
     private final ViewGroup hostContainer;
     private final View rootView;
-    private final ColorDrawable backdropDrawable = new ColorDrawable(COLOR_BACKDROP);
+    private final ColorDrawable backdropDrawable;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "FileyOverlayDecode");
@@ -118,6 +118,7 @@ public final class ImageOverlayController {
     public ImageOverlayController(Activity activity, ViewGroup hostContainer) {
         this.activity = activity;
         this.hostContainer = hostContainer;
+        this.backdropDrawable = new ColorDrawable(activity.getColor(R.color.fy_theater_bg));
 
         DisplayMetrics dm = activity.getResources().getDisplayMetrics();
         // Tier-1 Swipe Decode: screen-matched crisp cap (1440..2048px, ~6-8MB) for 120fps zero-stutter swipe;
@@ -287,6 +288,8 @@ public final class ImageOverlayController {
         bottomBar.setTranslationY(0f);
 
         hostContainer.setVisibility(View.VISIBLE);
+        topBar.requestApplyInsets();
+        bottomBar.requestApplyInsets();
         applyDarkSystemBars();
         loadCurrentFresh();
 
@@ -303,6 +306,13 @@ public final class ImageOverlayController {
             return;
         }
         MotionSpec.slideOutOpaqueToBottom(rootView, 0f, 150L, this::finishCloseCleanup);
+    }
+
+    public void closeImmediate() {
+        if (!showing && !closing) return;
+        rootView.animate().cancel();
+        ThemeHelper.setImmersiveFullscreen(activity, false);
+        finishCloseCleanup();
     }
 
     private void finishCloseCleanup() {
@@ -377,9 +387,10 @@ public final class ImageOverlayController {
 
     private void applyFavState(boolean starred) {
         int accent = AccentPalette.getAccentColor(activity);
-        int col = starred ? accent : COLOR_MUTED;
+        int muted = activity.getColor(R.color.text_primary);
+        int col = starred ? accent : muted;
         btnFav.setColorFilter(col);
-        tvFav.setTextColor(starred ? accent : 0xFFB5ADA2);
+        tvFav.setTextColor(starred ? accent : muted);
     }
 
     private void openMoreMenu() {
@@ -518,6 +529,10 @@ public final class ImageOverlayController {
         final long sizeBytes = f.length();
 
         applyFavState(FavoritesStore.get(activity).isFavorite(path));
+        MediaPlayerUiHelper.bindImageViewerChrome(activity, rootView, paths, index,
+                targetIdx -> { index = targetIdx; loadCurrentFresh(); },
+                this::openMoreMenu,
+                this::openMoreMenu);
 
         if (activeDecodeFuture != null) {
             activeDecodeFuture.cancel(true);
@@ -572,6 +587,10 @@ public final class ImageOverlayController {
         final long sizeBytes = f.length();
 
         applyFavState(FavoritesStore.get(activity).isFavorite(path));
+        MediaPlayerUiHelper.bindImageViewerChrome(activity, rootView, paths, index,
+                targetIdx -> { index = targetIdx; loadCurrentFresh(); },
+                this::openMoreMenu,
+                this::openMoreMenu);
 
         DecodedImage cached = decodedCache.get(path);
         if (cached != null && cached.bitmap != null && !cached.bitmap.isRecycled()) {

@@ -271,7 +271,7 @@ public final class SidecarAudioEngine {
             if (pfd != null) {
                 try { pfd.close(); } catch (Throwable ignored) {}
             }
-            // dataSource caller ki hai (NativeMediaEngine use khud close karta hai)
+            // dataSource lifecycle is owned by caller
         }
     }
 

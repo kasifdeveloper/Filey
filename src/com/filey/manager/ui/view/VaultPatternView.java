@@ -11,6 +11,8 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
+import com.filey.manager.R;
+import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
@@ -72,6 +74,9 @@ public class VaultPatternView extends View {
     }
 
     private void init(Context ctx) {
+        accentColor = AccentPalette.getAccentColor(ctx);
+        errorColor = ctx.getColor(R.color.fy_pattern_error);
+        idleDotColor = ctx.getColor(R.color.fy_pattern_idle);
         dotRadius = ThemeHelper.dp(ctx, 5.5f);
         activeDotRadius = ThemeHelper.dp(ctx, 7.5f);
         haloRadius = ThemeHelper.dp(ctx, 21f);

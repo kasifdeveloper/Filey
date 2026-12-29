@@ -1,5 +1,6 @@
 package com.filey.manager.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -13,6 +14,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -31,6 +33,7 @@ import com.filey.manager.ui.view.JunkRocketCleanDialog;
 import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.util.List;
@@ -48,24 +51,27 @@ public class CleanupActivity extends BaseFileyActivity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private TextView tvUsedTitle, tvTrashSize, tvStatus;
-    private FrameLayout barTrack;
+    private ViewGroup barTrack;
     private View barFill, dotTrash;
     private LinearLayout cardsContainer;
     private String lastDashboardSig = "";
+    private View ivRefreshIcon;
+    private ValueAnimator refreshSpinAnim;
     private boolean scanInFlight = false;
     private final CleanEngine.ScanListener scanListener = new CleanEngine.ScanListener() {
         @Override
         public void onStage1Ready(CleanEngine.CleanReport partial) {
             if (isFinishing() || isDestroyed()) return;
-            tvStatus.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(partial);
         }
 
         @Override
         public void onComplete(CleanEngine.CleanReport full) {
             scanInFlight = false;
+            stopRefreshSpin();
             if (isFinishing() || isDestroyed()) return;
-            tvStatus.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(full);
         }
     };
@@ -83,22 +89,22 @@ public class CleanupActivity extends BaseFileyActivity {
         dotTrash = findViewById(R.id.dot_cu_trash);
         cardsContainer = findViewById(R.id.container_cu_cards);
 
-        int accent = AccentPalette.getAccentColor(this);
-
         GradientDrawable fillBg = new GradientDrawable();
-        fillBg.setColor(accent);
+        fillBg.setColor(getColor(R.color.fy_hero_text));
         fillBg.setCornerRadius(ThemeHelper.dp(this, 5));
         barFill.setBackground(fillBg);
 
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
         dotBg.setColor(getColor(R.color.text_tertiary));
-        dotTrash.setBackground(dotBg);
+        // Keep amber squircle badge from XML (Screen 13 parity)
 
         View btnBack = findViewById(R.id.btn_cu_back);
         View btnRefresh = findViewById(R.id.btn_cu_refresh);
+        ivRefreshIcon = findViewById(R.id.iv_cu_refresh_icon);
         View btnStorageArrow = findViewById(R.id.btn_cu_storage_arrow);
         View cardStorage = findViewById(R.id.card_cu_storage);
+        if (cardStorage != null) cardStorage.setBackground(com.filey.manager.util.FileyThemeEngine.rounded(this, AccentPalette.getHeroContainer(this), 34f));
         View rowTrash = findViewById(R.id.row_cu_trash);
 
         ThemeHelper.applyPressScale(btnBack);
@@ -106,7 +112,20 @@ public class CleanupActivity extends BaseFileyActivity {
         ThemeHelper.applyPressScale(btnStorageArrow);
 
         btnBack.setOnClickListener(v -> finish());
-        btnRefresh.setOnClickListener(v -> runScan(true, true));
+        btnRefresh.setOnClickListener(v -> {
+            startRefreshSpin();
+            lastDashboardSig = "";
+            tvStatus.setText("Refreshing\u2026");
+            tvStatus.setVisibility(View.VISIBLE);
+            io.execute(() -> {
+                StorageEngine.invalidateStatsCache(this);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    loadStorageAndTrashHeader();
+                    runScan(true, true);
+                });
+            });
+        });
         View.OnClickListener openNativeStorageSettings = v -> openSystemStorageSettings();
         btnStorageArrow.setOnClickListener(openNativeStorageSettings);
         cardStorage.setOnClickListener(openNativeStorageSettings);
@@ -121,6 +140,30 @@ public class CleanupActivity extends BaseFileyActivity {
 
         loadStorageAndTrashHeader();
         runScan(cached == null, cached == null);
+    }
+
+    private void startRefreshSpin() {
+        if (ivRefreshIcon == null || refreshSpinAnim != null) return;
+        refreshSpinAnim = ValueAnimator.ofFloat(0f, 360f);
+        refreshSpinAnim.setDuration(680L);
+        refreshSpinAnim.setRepeatCount(ValueAnimator.INFINITE);
+        refreshSpinAnim.setInterpolator(new LinearInterpolator());
+        refreshSpinAnim.addUpdateListener(a -> {
+            if (ivRefreshIcon != null) ivRefreshIcon.setRotation((float) a.getAnimatedValue());
+        });
+        refreshSpinAnim.start();
+    }
+
+    private void stopRefreshSpin() {
+        if (refreshSpinAnim != null) {
+            refreshSpinAnim.cancel();
+            refreshSpinAnim = null;
+        }
+        if (ivRefreshIcon != null) {
+            float cur = ivRefreshIcon.getRotation() % 360f;
+            ivRefreshIcon.setRotation(cur);
+            ivRefreshIcon.animate().rotation(cur == 0f ? 0f : 360f).setDuration(220L).start();
+        }
     }
 
     @Override
@@ -178,8 +221,22 @@ public class CleanupActivity extends BaseFileyActivity {
                             int targetW = Math.max(ThemeHelper.dp(this, 8), Math.round(tw * ratio));
                             ViewGroup.LayoutParams lp = barFill.getLayoutParams();
                             if (lp.width != targetW) {
-                                lp.width = targetW;
-                                barFill.setLayoutParams(lp);
+                                if (MotionSpec.isReducedMotion(this)) {
+                                    lp.width = targetW;
+                                    barFill.setLayoutParams(lp);
+                                } else {
+                                    float startScale = Math.max(0.02f, Math.min(1f, (float) Math.max(0, lp.width) / (float) targetW));
+                                    lp.width = targetW;
+                                    barFill.setLayoutParams(lp);
+                                    barFill.setPivotX(0f);
+                                    barFill.setScaleX(startScale);
+                                    barFill.animate().cancel();
+                                    barFill.animate()
+                                            .scaleX(1f)
+                                            .setDuration(480L)
+                                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                                            .start();
+                                }
                             }
                         }
                     });
@@ -192,7 +249,7 @@ public class CleanupActivity extends BaseFileyActivity {
         if (scanInFlight && !force) return;
         CleanEngine.CleanReport cached = CleanEngine.getCachedReport();
         if (!force && cached != null && cached.stage2Complete) {
-            tvStatus.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(cached);
             return;
         }
@@ -215,6 +272,11 @@ public class CleanupActivity extends BaseFileyActivity {
     }
 
     private void renderDashboard(CleanEngine.CleanReport rep) {
+        if (tvStatus != null) {
+            long rec = rep.totalRecoverableBytes();
+            tvStatus.setVisibility(View.VISIBLE);
+            tvStatus.setText(rec > 0L ? FormatUtils.formatSize(rec) : "All clean");
+        }
         cardsContainer.removeAllViews();
         int cardsAdded = 0;
 
@@ -330,20 +392,36 @@ public class CleanupActivity extends BaseFileyActivity {
 
     private void addJunkHeroCard(long junkTotalBytes, int itemCount) {
         LinearLayout card = makeCleanCardContainer();
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
 
-        JunkIllustrationView illus = new JunkIllustrationView(this);
-        card.addView(illus, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(this, 90)));
+        FrameLayout badge = new FrameLayout(this);
+        GradientDrawable badgeBg = new GradientDrawable();
+        boolean isNightJunk = ThemeHelper.isNightActive(this);
+        badgeBg.setColor(getColor(R.color.fy_badge_green_bg));
+        badgeBg.setCornerRadius(ThemeHelper.dp(this, 14));
+        badge.setBackground(badgeBg);
+        ImageView ivIcon = new ImageView(this);
+        ivIcon.setImageResource(R.drawable.ic_fl_clean_solid);
+        ivIcon.setColorFilter(getColor(R.color.fy_badge_green_fg));
+        badge.addView(ivIcon, new FrameLayout.LayoutParams(
+                ThemeHelper.dp(this, 22), ThemeHelper.dp(this, 22), Gravity.CENTER));
+        header.addView(badge, new LinearLayout.LayoutParams(
+                ThemeHelper.dp(this, 46), ThemeHelper.dp(this, 46)));
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(ThemeHelper.dp(this, 12));
+        tlp.setMarginEnd(ThemeHelper.dp(this, 8));
 
         TextView tvTitle = new TextView(this);
         tvTitle.setText("Junk files");
         tvTitle.setTextColor(getColor(R.color.text_primary));
-        tvTitle.setTextSize(17f);
+        tvTitle.setTextSize(16f);
         tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = ThemeHelper.dp(this, 6);
-        card.addView(tvTitle, tlp);
+        textCol.addView(tvTitle);
 
         TextView tvSub = new TextView(this);
         String sub = junkTotalBytes > 0L
@@ -352,53 +430,35 @@ public class CleanupActivity extends BaseFileyActivity {
         tvSub.setText(sub);
         tvSub.setTextColor(getColor(R.color.text_secondary));
         tvSub.setTextSize(12.5f);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = ThemeHelper.dp(this, 2);
-        card.addView(tvSub, slp);
+        textCol.addView(tvSub);
+        header.addView(textCol, tlp);
 
-        LinearLayout ctaRow = new LinearLayout(this);
-        ctaRow.setGravity(Gravity.END);
-        LinearLayout.LayoutParams crp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        crp.topMargin = ThemeHelper.dp(this, 12);
-
-        LinearLayout btnClean = new LinearLayout(this);
-        btnClean.setOrientation(LinearLayout.HORIZONTAL);
-        btnClean.setGravity(Gravity.CENTER_VERTICAL);
         int accent = AccentPalette.getAccentColor(this);
         int onAccent = AccentPalette.getOnAccentColor(this);
+        TextView btnClean = new TextView(this);
+        btnClean.setTextColor(onAccent);
+        btnClean.setTextSize(13.5f);
+        btnClean.setTypeface(Typeface.DEFAULT_BOLD);
+        btnClean.setGravity(Gravity.CENTER);
+        ThemeHelper.setCenteredIconText(btnClean, R.drawable.ic_lu_sparkles, onAccent, "Clean", 16, 6);
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setColor(accent);
-        btnBg.setCornerRadius(ThemeHelper.dp(this, 18));
+        btnBg.setCornerRadius(ThemeHelper.dp(this, 22));
         btnClean.setBackground(btnBg);
-        btnClean.setPadding(ThemeHelper.dp(this, 15), ThemeHelper.dp(this, 8),
-                ThemeHelper.dp(this, 17), ThemeHelper.dp(this, 8));
-
-        ImageView ivSpark = new ImageView(this);
-        ivSpark.setImageResource(R.drawable.ic_kosh_clean);
-        ivSpark.setColorFilter(onAccent);
-        btnClean.addView(ivSpark, new LinearLayout.LayoutParams(ThemeHelper.dp(this, 15), ThemeHelper.dp(this, 15)));
-
-        TextView tvBtn = new TextView(this);
-        tvBtn.setText("Clean");
-        tvBtn.setTextColor(onAccent);
-        tvBtn.setTextSize(13f);
-        tvBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.leftMargin = ThemeHelper.dp(this, 7);
-        btnClean.addView(tvBtn, blp);
-
+        btnClean.setPadding(ThemeHelper.dp(this, 16), 0, ThemeHelper.dp(this, 16), 0);
+        ThemeHelper.applyPressScale(btnClean);
         btnClean.setOnClickListener(v -> confirmAndCleanJunk(junkTotalBytes));
+        header.addView(btnClean, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(this, 40)));
 
-        ctaRow.addView(btnClean);
-        card.addView(ctaRow, crp);
+        card.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.setOnClickListener(v -> confirmAndCleanJunk(junkTotalBytes));
         cardsContainer.addView(card);
     }
 
     private void confirmAndCleanJunk(long estimatedBytes) {
-        KoshDialog.confirm(this, R.drawable.ic_kosh_clean, false,
+        KoshDialog.confirm(this, R.drawable.ic_fl_clean, false,
                 "Clean junk files?",
                 "Safely remove " + FormatUtils.formatSize(estimatedBytes)
                         + " of temporary files, empty folders, and thumbnail cache.",
@@ -440,14 +500,34 @@ public class CleanupActivity extends BaseFileyActivity {
     private void addFilePreviewCard(String title, String subtitle, String ctaLabel,
                                     List<FileItem> items, int previewStyle, Runnable onCta) {
         LinearLayout card = makeCleanCardContainer();
+        String lowerT = title != null ? title.toLowerCase(Locale.US) : "";
+        int badgeColor;
+        int iconRes;
+        String cleanTitle = title != null ? title.replace("Delete ", "").replace("Remove ", "") : "";
+        if (!cleanTitle.isEmpty()) {
+            cleanTitle = Character.toUpperCase(cleanTitle.charAt(0)) + cleanTitle.substring(1);
+        }
+        if (lowerT.contains("screenshot") || lowerT.contains("meme") || lowerT.contains("blurry") || lowerT.contains("photo")) {
+            boolean isNightCat = ThemeHelper.isNightActive(this);
+            badgeColor = getColor(R.color.fy_badge_red_bg);
+            iconRes = R.drawable.ic_fl_image;
+        } else if (lowerT.contains("empty") || lowerT.contains("folder")) {
+            badgeColor = AccentPalette.getSoftBg(this);
+            iconRes = R.drawable.ic_fl_folder;
+        } else {
+            badgeColor = getColor(R.color.fy_badge_blue_bg);
+            iconRes = R.drawable.ic_fl_doc;
+        }
+        String cleanSub = subtitle != null ? subtitle.replace(", ", " \u00B7 ") : "";
+        card.addView(buildCleanCardHeader(badgeColor, iconRes, cleanTitle, cleanSub, "Review", onCta));
+
         int count = Math.min(4, items.size());
         int gap = ThemeHelper.dp(this, 7);
-        int corner = ThemeHelper.dp(this, 10);
+        int corner = ThemeHelper.dp(this, 14);
+        int tileH = ThemeHelper.dp(this, 78);
 
         LinearLayout strip = new LinearLayout(this);
         strip.setOrientation(LinearLayout.HORIZONTAL);
-        int tileH = (previewStyle == PREVIEW_PORTRAIT) ? ThemeHelper.dp(this, 114) : ThemeHelper.dp(this, 70);
-
         for (int i = 0; i < 4; i++) {
             if (i < count) {
                 View tile = buildFilePreviewTile(items.get(i), corner);
@@ -461,11 +541,73 @@ public class CleanupActivity extends BaseFileyActivity {
                 strip.addView(spacer, lp);
             }
         }
-        card.addView(strip, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        addCardTextAndCta(card, title, subtitle, ctaLabel, onCta);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = ThemeHelper.dp(this, 12);
+        card.addView(strip, slp);
+        card.setOnClickListener(v -> onCta.run());
         cardsContainer.addView(card);
+    }
+
+    private LinearLayout buildCleanCardHeader(int badgeColor, int iconRes, String title, String subtitle,
+                                              String pillLabel, Runnable onCta) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        FrameLayout badge = new FrameLayout(this);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(badgeColor);
+        badgeBg.setCornerRadius(ThemeHelper.dp(this, 14));
+        badge.setBackground(badgeBg);
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        boolean isNightHdr = ThemeHelper.isNightActive(this);
+        iv.setColorFilter(iconRes == R.drawable.ic_fl_folder ? AccentPalette.getAccentColor(this) : getColor(iconRes == R.drawable.ic_fl_image ? R.color.fy_badge_red_fg : (iconRes == R.drawable.ic_fl_apps ? R.color.fy_badge_purple_fg : R.color.fy_badge_blue_fg)));
+        badge.addView(iv, new FrameLayout.LayoutParams(
+                ThemeHelper.dp(this, 22), ThemeHelper.dp(this, 22), Gravity.CENTER));
+        header.addView(badge, new LinearLayout.LayoutParams(
+                ThemeHelper.dp(this, 46), ThemeHelper.dp(this, 46)));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.setMarginStart(ThemeHelper.dp(this, 12));
+        clp.setMarginEnd(ThemeHelper.dp(this, 8));
+
+        TextView tvT = new TextView(this);
+        tvT.setText(title);
+        tvT.setTextColor(getColor(R.color.text_primary));
+        tvT.setTextSize(16f);
+        tvT.setTypeface(Typeface.DEFAULT_BOLD);
+        tvT.setSingleLine(true);
+        tvT.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(tvT);
+
+        TextView tvS = new TextView(this);
+        tvS.setText(subtitle);
+        tvS.setTextColor(getColor(R.color.text_secondary));
+        tvS.setTextSize(12.5f);
+        tvS.setSingleLine(true);
+        col.addView(tvS);
+        header.addView(col, clp);
+
+        TextView btn = new TextView(this);
+        btn.setText(pillLabel);
+        btn.setTextColor(ThemeHelper.isNightActive(this) ? AccentPalette.getHeroSubText(this) : AccentPalette.getAccentColor(this));
+        btn.setTextSize(13.5f);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setGravity(Gravity.CENTER);
+        GradientDrawable pBg = new GradientDrawable();
+        pBg.setColor(ThemeHelper.isNightActive(this) ? AccentPalette.getHeroContainer(this) : AccentPalette.getSoftBg(this));
+        pBg.setCornerRadius(ThemeHelper.dp(this, 22));
+        btn.setBackground(pBg);
+        btn.setPadding(ThemeHelper.dp(this, 18), 0, ThemeHelper.dp(this, 18), 0);
+        ThemeHelper.applyPressScale(btn);
+        btn.setOnClickListener(v -> onCta.run());
+        header.addView(btn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(this, 40)));
+        return header;
     }
 
     private View buildFilePreviewTile(FileItem item, int cornerPx) {
@@ -491,11 +633,11 @@ public class CleanupActivity extends BaseFileyActivity {
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             tile.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            ThumbnailLoader.load(this, item, iv, R.drawable.ic_kosh_image);
+            ThumbnailLoader.load(this, item, iv, R.drawable.ic_fl_image);
 
             if (item.isVideo()) {
                 ImageView play = new ImageView(this);
-                play.setImageResource(R.drawable.ic_kosh_play);
+                play.setImageResource(R.drawable.ic_fl_play);
                 play.setColorFilter(Color.WHITE);
                 GradientDrawable pbg = new GradientDrawable();
                 pbg.setShape(GradientDrawable.OVAL);
@@ -515,7 +657,7 @@ public class CleanupActivity extends BaseFileyActivity {
             badge.setTypeface(Typeface.DEFAULT_BOLD);
             badge.setGravity(Gravity.CENTER);
             GradientDrawable pbg = new GradientDrawable();
-            pbg.setColor(getColor(R.color.kosh_brick));
+            pbg.setColor(AccentPalette.getAccentColor(this));
             pbg.setCornerRadius(ThemeHelper.dp(this, 5));
             badge.setBackground(pbg);
             tile.addView(badge, new FrameLayout.LayoutParams(
@@ -533,10 +675,10 @@ public class CleanupActivity extends BaseFileyActivity {
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             int pad = ThemeHelper.dp(this, 12);
             iv.setPadding(pad, pad, pad, pad);
-            iv.setImageResource(R.drawable.ic_kosh_apk);
+            iv.setImageResource(R.drawable.ic_fl_apk);
             tile.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            ThumbnailLoader.load(this, item, iv, R.drawable.ic_kosh_apk);
+            ThumbnailLoader.load(this, item, iv, R.drawable.ic_fl_apk);
         } else {
             // Rich icon + crisp extension micro-label for ZIP/RAR/MP3/DOC/XLS/TXT
             LinearLayout col = new LinearLayout(this);
@@ -548,13 +690,16 @@ public class CleanupActivity extends BaseFileyActivity {
             int tint;
             if (lower.endsWith(".zip") || lower.endsWith(".rar") || lower.endsWith(".7z")
                     || lower.endsWith(".tar") || lower.endsWith(".gz")) {
-                iconRes = R.drawable.ic_kosh_archive;
+                iconRes = R.drawable.ic_fl_zip;
                 tint = getColor(R.color.kosh_brass);
             } else if (item.isAudio()) {
-                iconRes = R.drawable.ic_kosh_music;
+                iconRes = R.drawable.ic_fl_music;
+                tint = AccentPalette.getAccentColor(this);
+            } else if (item.isDirectory) {
+                iconRes = R.drawable.ic_fl_folder;
                 tint = AccentPalette.getAccentColor(this);
             } else {
-                iconRes = R.drawable.ic_kosh_file;
+                iconRes = R.drawable.ic_fl_doc;
                 tint = getColor(R.color.kosh_slate);
             }
             iv.setImageResource(iconRes);
@@ -591,15 +736,21 @@ public class CleanupActivity extends BaseFileyActivity {
 
     private void addUnusedAppsCard(List<CleanEngine.UnusedAppEntry> apps, long totalBytes) {
         LinearLayout card = makeCleanCardContainer();
+        Runnable openApps = () -> openReview(CleanEngine.TYPE_UNUSED_APPS, "Unused apps");
+        card.addView(buildCleanCardHeader(
+                getColor(R.color.fy_badge_purple_bg), R.drawable.ic_fl_apps,
+                "Unused apps",
+                FormatUtils.formatSize(totalBytes) + " \u00B7 " + countLabel(apps.size(), "app"),
+                "Review", openApps));
+
         PackageManager pm = getPackageManager();
         int count = Math.min(4, apps.size());
         int gap = ThemeHelper.dp(this, 8);
-        int circleSz = ThemeHelper.dp(this, 54);
+        int circleSz = ThemeHelper.dp(this, 52);
 
         LinearLayout strip = new LinearLayout(this);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setGravity(Gravity.CENTER_VERTICAL);
-
         for (int i = 0; i < 4; i++) {
             FrameLayout slot = new FrameLayout(this);
             if (i < count) {
@@ -618,7 +769,7 @@ public class CleanupActivity extends BaseFileyActivity {
                     Drawable icon = pm.getApplicationIcon(app.packageName);
                     iv.setImageDrawable(icon);
                 } catch (Throwable ignored) {
-                    iv.setImageResource(R.drawable.ic_kosh_apk);
+                    iv.setImageResource(R.drawable.ic_fl_apk);
                     iv.setColorFilter(AccentPalette.getAccentColor(this));
                 }
                 circle.addView(iv, new FrameLayout.LayoutParams(
@@ -629,14 +780,11 @@ public class CleanupActivity extends BaseFileyActivity {
             if (i < 3) lp.rightMargin = gap;
             strip.addView(slot, lp);
         }
-        card.addView(strip, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        addCardTextAndCta(card,
-                "Delete unused apps",
-                FormatUtils.formatSize(totalBytes) + ", " + countLabel(apps.size(), "app"),
-                "Select apps",
-                () -> openReview(CleanEngine.TYPE_UNUSED_APPS, "Unused apps"));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = ThemeHelper.dp(this, 12);
+        card.addView(strip, slp);
+        card.setOnClickListener(v -> openApps.run());
         cardsContainer.addView(card);
     }
 
@@ -688,15 +836,16 @@ public class CleanupActivity extends BaseFileyActivity {
     }
 
     private void addAllCleanFooter(boolean completelyClean) {
+        if (!completelyClean) return;
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setGravity(Gravity.CENTER_HORIZONTAL);
         footer.setPadding(0, ThemeHelper.dp(this, completelyClean ? 42 : 14), 0, ThemeHelper.dp(this, 12));
 
         FrameLayout badge = new FrameLayout(this);
-        badge.setBackgroundResource(R.drawable.bg_flagship_icon_badge);
+        badge.setBackgroundResource(R.drawable.bg_fy_icon_badge_14);
         ImageView iv = new ImageView(this);
-        iv.setImageResource(R.drawable.ic_kosh_clean);
+        iv.setImageResource(R.drawable.ic_fl_clean);
         ThemeHelper.tintBadge(badge, iv, AccentPalette.getAccentColor(this), this);
         badge.addView(iv, new FrameLayout.LayoutParams(ThemeHelper.dp(this, 20), ThemeHelper.dp(this, 20), Gravity.CENTER));
         footer.addView(badge, new LinearLayout.LayoutParams(ThemeHelper.dp(this, 42), ThemeHelper.dp(this, 42)));
@@ -709,7 +858,7 @@ public class CleanupActivity extends BaseFileyActivity {
     private LinearLayout makeCleanCardContainer() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_flagship_card);
+        card.setBackgroundResource(R.drawable.bg_fy_card_28);
         int padH = ThemeHelper.dp(this, 14);
         card.setPadding(padH, padH, padH, ThemeHelper.dp(this, 12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

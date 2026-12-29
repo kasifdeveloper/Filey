@@ -9,12 +9,12 @@
 
     <style name="Theme.Filey" parent="android:Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg_primary</item>
-        <item name="android:statusBarColor">@color/bg_primary</item>
+        <item name="android:statusBarColor">@color/fy_canvas</item>
         <item name="android:navigationBarColor">@color/bg_nav_bar</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:colorAccent">@color/accent_blue</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFamily">@font/exo2</item>
         <item name="android:windowAnimationStyle">@style/Filey.WindowAnimations</item>
     </style>
 
@@ -23,12 +23,22 @@
         <item name="android:navigationBarColor">@color/bg_primary</item>
     </style>
 
-    <!-- Clean Opaque Dark Viewer Theme (Zero translucent-window hacks) -->
+    <!-- Cinematic Viewer Theme: Black letterbox stage & status bar + adaptive Light/Dark chrome -->
     <style name="Theme.Filey.Viewer" parent="Theme.Filey">
-        <item name="android:windowBackground">#FF0A0908</item>
-        <item name="android:statusBarColor">#FF121413</item>
-        <item name="android:navigationBarColor">#FF0A0908</item>
+        <item name="android:windowBackground">@color/fy_theater_bg</item>
+        <item name="android:statusBarColor">@color/fy_theater_bg</item>
+        <item name="android:navigationBarColor">@color/fy_theater_bg</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">@font/exo2</item>
     </style>
+
+    <style name="Theme.Filey.Splash.Teal" parent="Theme.Filey.Splash" />
+    <style name="Theme.Filey.Splash.Sand" parent="Theme.Filey.Splash" />
+    <style name="Theme.Filey.Splash.Sage" parent="Theme.Filey.Splash" />
+    <style name="Theme.Filey.Splash.Blue" parent="Theme.Filey.Splash" />
+    <style name="Theme.Filey.Splash.Lilac" parent="Theme.Filey.Splash" />
+    <style name="Theme.Filey.Splash.Clay" parent="Theme.Filey.Splash" />
+    <style name="Theme.Filey.Splash.Rose" parent="Theme.Filey.Splash" />
+    <style name="Theme.Filey.Splash.Wallpaper" parent="Theme.Filey.Splash" />
 </resources>

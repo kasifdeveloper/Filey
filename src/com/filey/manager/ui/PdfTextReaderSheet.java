@@ -97,7 +97,7 @@ public final class PdfTextReaderSheet {
         final EditText etSearch = new EditText(activity);
         final TextView tvMatchCount = new TextView(activity);
 
-        ImageView btnSearchToggle = makeIconBtn(activity, R.drawable.ic_kosh_search, textSecondary, () -> {
+        ImageView btnSearchToggle = makeIconBtn(activity, R.drawable.ic_fl_search, textSecondary, () -> {
             if (searchRow.getVisibility() == View.VISIBLE) {
                 etSearch.setText("");
                 searchRow.setVisibility(View.GONE);
@@ -110,7 +110,7 @@ public final class PdfTextReaderSheet {
         });
         header.addView(btnSearchToggle);
 
-        ImageView btnShare = makeIconBtn(activity, R.drawable.ic_kosh_share, textSecondary, () -> {
+        ImageView btnShare = makeIconBtn(activity, R.drawable.ic_fl_share, textSecondary, () -> {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_TEXT, cleanRaw);
@@ -118,22 +118,34 @@ public final class PdfTextReaderSheet {
         });
         header.addView(btnShare);
 
-        // Accent-tinted Copy all pill
-        TextView btnCopyAll = new TextView(activity);
-        btnCopyAll.setText("Copy all");
-        btnCopyAll.setTextColor(accent);
-        btnCopyAll.setTextSize(12.5f);
-        btnCopyAll.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        // HTML M3 Expressive tonal Copy all pill with Lucide copy icon
+        LinearLayout btnCopyAll = new LinearLayout(activity);
+        btnCopyAll.setOrientation(LinearLayout.HORIZONTAL);
+        btnCopyAll.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable copyBg = new GradientDrawable();
-        copyBg.setColor((accent & 0x00FFFFFF) | 0x1A000000);
-        copyBg.setCornerRadius(ThemeHelper.dp(activity, 16f));
-        copyBg.setStroke(ThemeHelper.dp(activity, 1f), (accent & 0x00FFFFFF) | 0x38000000);
+        copyBg.setColor(com.filey.manager.util.AccentPalette.getHeroContainer(activity));
+        copyBg.setCornerRadius(ThemeHelper.dp(activity, 20f));
         btnCopyAll.setBackground(copyBg);
-        btnCopyAll.setPadding(ThemeHelper.dp(activity, 12f), ThemeHelper.dp(activity, 6f),
-                ThemeHelper.dp(activity, 12f), ThemeHelper.dp(activity, 6f));
+        btnCopyAll.setPadding(ThemeHelper.dp(activity, 12f), ThemeHelper.dp(activity, 8f),
+                ThemeHelper.dp(activity, 14f), ThemeHelper.dp(activity, 8f));
+        int onHero = activity.getColor(R.color.fy_hero_text);
+        ImageView ivCopy = new ImageView(activity);
+        ivCopy.setImageResource(R.drawable.ic_fl_copy);
+        ivCopy.setColorFilter(onHero);
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(
+                ThemeHelper.dp(activity, 17f), ThemeHelper.dp(activity, 17f));
+        icLp.rightMargin = ThemeHelper.dp(activity, 6f);
+        btnCopyAll.addView(ivCopy, icLp);
+        TextView tvCopy = new TextView(activity);
+        tvCopy.setText("Copy all");
+        tvCopy.setTextColor(onHero);
+        tvCopy.setTextSize(12.5f);
+        tvCopy.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnCopyAll.addView(tvCopy);
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ThemeHelper.dp(activity, 38f));
         copyLp.leftMargin = ThemeHelper.dp(activity, 6f);
+        ThemeHelper.applyPressScale(btnCopyAll);
         btnCopyAll.setOnClickListener(v -> copyText(activity, "PDF Page " + pageNumber, cleanRaw,
                 "Copied page " + pageNumber + " text"));
         header.addView(btnCopyAll, copyLp);
@@ -249,7 +261,7 @@ public final class PdfTextReaderSheet {
         searchRow.setPadding(ThemeHelper.dp(activity, 12f), 0, ThemeHelper.dp(activity, 6f), 0);
 
         ImageView ivSearchIcon = new ImageView(activity);
-        ivSearchIcon.setImageResource(R.drawable.ic_kosh_search);
+        ivSearchIcon.setImageResource(R.drawable.ic_fl_search);
         ivSearchIcon.setColorFilter(textSecondary);
         searchRow.addView(ivSearchIcon, new LinearLayout.LayoutParams(ThemeHelper.dp(activity, 15f), ThemeHelper.dp(activity, 15f)));
 
@@ -278,7 +290,7 @@ public final class PdfTextReaderSheet {
         searchRow.addView(tvMatchCount);
 
         ImageView ivClearSearch = new ImageView(activity);
-        ivClearSearch.setImageResource(R.drawable.ic_kosh_x);
+        ivClearSearch.setImageResource(R.drawable.ic_fl_close);
         ivClearSearch.setColorFilter(textSecondary);
         int cp = ThemeHelper.dp(activity, 6f);
         ivClearSearch.setPadding(cp, cp, cp, cp);

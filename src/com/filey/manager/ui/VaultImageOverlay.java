@@ -490,7 +490,7 @@ public final class VaultImageOverlay {
 
                 + (it.originalPath != null && !it.originalPath.isEmpty()
                         ? ("\nOriginal: " + it.originalPath) : "");
-        KoshDialog.info(activity, R.drawable.ic_kosh_shield, "Safe folder item", msg, "Close");
+        KoshDialog.info(activity, R.drawable.ic_fl_shield, "Safe folder item", msg, "Close");
     }
 
     @SuppressWarnings("deprecation")

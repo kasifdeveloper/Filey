@@ -3,7 +3,41 @@
     <style name="Theme.Filey.Splash" parent="Theme.Filey">
         <item name="android:navigationBarColor">@color/bg_primary</item>
         <item name="android:windowSplashScreenBackground">@color/bg_primary</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_native_icon</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_native_icon</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.Filey.Splash.Teal" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_teal</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
+    </style>
+    <style name="Theme.Filey.Splash.Sand" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_sand</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
+    </style>
+    <style name="Theme.Filey.Splash.Sage" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_sage</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
+    </style>
+    <style name="Theme.Filey.Splash.Blue" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_blue</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
+    </style>
+    <style name="Theme.Filey.Splash.Lilac" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_lilac</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
+    </style>
+    <style name="Theme.Filey.Splash.Clay" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_clay</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
+    </style>
+    <style name="Theme.Filey.Splash.Rose" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_rose</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
+    </style>
+    <style name="Theme.Filey.Splash.Wallpaper" parent="Theme.Filey.Splash">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_wallpaper</item>
+        <item name="android:windowSplashScreenAnimationDuration">480</item>
     </style>
 </resources>

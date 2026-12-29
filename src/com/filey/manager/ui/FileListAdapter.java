@@ -19,6 +19,7 @@ import com.filey.manager.engine.FolderSizeCache;
 import com.filey.manager.engine.ThumbnailLoader;
 import com.filey.manager.model.FileItem;
 import com.filey.manager.util.AccentPalette;
+import com.filey.manager.util.FileyThemeEngine;
 import com.filey.manager.util.FormatUtils;
 import com.filey.manager.util.ThemeHelper;
 
@@ -105,6 +106,7 @@ public class FileListAdapter extends BaseAdapter {
     private static final int BADGE_NORMAL = 1;
     private static final int BADGE_PDF = 2;
     private static final int BADGE_APK = 3;
+    private static final int BADGE_GRID_DIR = 4;
 
     private static final int BG_UNSET = 0;
     private static final int BG_CARD_NORMAL = 1;
@@ -128,9 +130,20 @@ public class FileListAdapter extends BaseAdapter {
         final View gridRoot;
         final View gridIconBlock;
 
+        final View vRowDivider;
         final GradientDrawable badgeBg;
         final GradientDrawable mediaBg;
         final GradientDrawable checkBg;
+        final GradientDrawable rowCardBg;
+        final GradientDrawable rowRippleMask;
+        final android.graphics.drawable.RippleDrawable rowRippleBg;
+        final GradientDrawable selectedCardBg;
+        final GradientDrawable selectedRippleMask;
+        final android.graphics.drawable.RippleDrawable selectedRippleBg;
+        final android.graphics.drawable.InsetDrawable selectedInsetBg;
+        final int selectedPadV;
+        int lastCornerMask = -1;
+        boolean lastSelected = false;
 
         FileItem boundItem;
         int lastGridRadius = -1;
@@ -163,6 +176,28 @@ public class FileListAdapter extends BaseAdapter {
             this.tvBadge = v.findViewById(R.id.tv_grid_badge);
             this.gridRoot = v.findViewById(R.id.grid_root);
             this.gridIconBlock = v.findViewById(R.id.grid_icon_block);
+            this.vRowDivider = v.findViewById(R.id.v_row_divider);
+            this.rowCardBg = new GradientDrawable();
+            this.rowCardBg.setShape(GradientDrawable.RECTANGLE);
+            this.rowRippleMask = new GradientDrawable();
+            this.rowRippleMask.setShape(GradientDrawable.RECTANGLE);
+            this.rowRippleMask.setColor(0xFFFFFFFF);
+            boolean nightInit = ThemeHelper.isNightActive(v.getContext());
+            int ripCol = nightInit ? 0x16FFFFFF : 0x10000000;
+            this.rowRippleBg = new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ripCol), this.rowCardBg, this.rowRippleMask);
+            // Independent selected-pill drawable stack so InsetDrawable bounds/callback
+            // can never be corrupted by swapping between unselected and selected states.
+            this.selectedCardBg = new GradientDrawable();
+            this.selectedCardBg.setShape(GradientDrawable.RECTANGLE);
+            this.selectedRippleMask = new GradientDrawable();
+            this.selectedRippleMask.setShape(GradientDrawable.RECTANGLE);
+            this.selectedRippleMask.setColor(0xFFFFFFFF);
+            this.selectedRippleBg = new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ripCol), this.selectedCardBg, this.selectedRippleMask);
+            this.selectedPadV = ThemeHelper.dp(v.getContext(), 3);
+            this.selectedInsetBg = new android.graphics.drawable.InsetDrawable(
+                    this.selectedRippleBg, 0, this.selectedPadV, 0, this.selectedPadV);
 
             View gridTopScrim = v.findViewById(R.id.v_grid_top_scrim);
             if (gridTopScrim != null) gridTopScrim.setVisibility(View.GONE);
@@ -181,7 +216,7 @@ public class FileListAdapter extends BaseAdapter {
 
             this.badgeBg = new GradientDrawable();
             this.badgeBg.setShape(GradientDrawable.RECTANGLE);
-            this.badgeBg.setCornerRadius(dp12);
+            this.badgeBg.setCornerRadius(Math.round(dp12 * 1.25f));
 
             this.mediaBg = new GradientDrawable();
             this.mediaBg.setShape(GradientDrawable.RECTANGLE);
@@ -222,6 +257,7 @@ public class FileListAdapter extends BaseAdapter {
     private final RoundOutline outline8;
     private final RoundOutline outline10;
     private final RoundOutline outline12;
+    private final RoundOutline outline14;
     private final RoundOutline outline16;
 
     // Cached preferences & palette colors (refreshed on dataset/mode updates, 0 reads during scroll)
@@ -229,9 +265,47 @@ public class FileListAdapter extends BaseAdapter {
     private boolean cachedShowHidden = false;
     private boolean cachedShowSizes = false;
     private boolean cachedIsNight = false;
+    private boolean deferAsyncMeta = false;
+    private final java.util.List<Runnable> deferredMetaTasks = new java.util.ArrayList<>();
+
+    public void setDeferAsyncMeta(boolean defer) {
+        this.deferAsyncMeta = defer;
+        if (defer) deferredMetaTasks.clear();
+    }
+
+    public void flushDeferredMeta() {
+        this.deferAsyncMeta = false;
+        if (deferredMetaTasks.isEmpty()) return;
+        java.util.List<Runnable> batch = new java.util.ArrayList<>(deferredMetaTasks);
+        deferredMetaTasks.clear();
+        for (Runnable r : batch) {
+            try { r.run(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private void runOrDeferMeta(Runnable task) {
+        if (deferAsyncMeta) {
+            deferredMetaTasks.add(task);
+        } else {
+            task.run();
+        }
+    }
+
+    private static int blendRgb(int base, int overlay, float ratio) {
+        float inv = 1f - ratio;
+        int r = Math.round(((base >> 16) & 0xFF) * inv + ((overlay >> 16) & 0xFF) * ratio);
+        int g = Math.round(((base >> 8) & 0xFF) * inv + ((overlay >> 8) & 0xFF) * ratio);
+        int b = Math.round((base & 0xFF) * inv + (overlay & 0xFF) * ratio);
+        return (0xFF << 24) | (Math.min(255, Math.max(0, r)) << 16)
+                | (Math.min(255, Math.max(0, g)) << 8) | Math.min(255, Math.max(0, b));
+    }
     private int cachedAccent;
     private int cachedOnAccent;
+    private int cachedPrimary;
     private int cachedTertiary;
+    private int cachedCardBg;
+    private int cachedSelectedBg;
+    private int dp28;
     private int cachedKoshSlate;
     private int cachedKoshMauve;
     private int cachedKoshSage;
@@ -256,6 +330,7 @@ public class FileListAdapter extends BaseAdapter {
         this.dp10 = ThemeHelper.dp(ctx, 10f);
         this.dp12 = ThemeHelper.dp(ctx, 12f);
         this.dp16 = ThemeHelper.dp(ctx, 16f);
+        this.dp28 = ThemeHelper.dp(ctx, 28f);
         this.dp44 = ThemeHelper.dp(ctx, 44f);
         this.dp46 = ThemeHelper.dp(ctx, 46f);
         this.dp52 = ThemeHelper.dp(ctx, 52f);
@@ -266,6 +341,7 @@ public class FileListAdapter extends BaseAdapter {
         this.outline8 = new RoundOutline(this.dp8);
         this.outline10 = new RoundOutline(this.dp10);
         this.outline12 = new RoundOutline(this.dp12);
+        this.outline14 = new RoundOutline(ThemeHelper.dp(ctx, 14f));
         this.outline16 = new RoundOutline(this.dp16);
 
         refreshConfig();
@@ -278,7 +354,10 @@ public class FileListAdapter extends BaseAdapter {
         cachedIsNight = ThemeHelper.isNightActive(ctx);
         cachedAccent = AccentPalette.getAccentColor(ctx);
         cachedOnAccent = AccentPalette.getOnAccentColor(ctx);
+        cachedPrimary = ctx.getColor(R.color.text_primary);
         cachedTertiary = ctx.getColor(R.color.text_tertiary);
+        cachedCardBg = ctx.getColor(R.color.fy_card);
+        cachedSelectedBg = AccentPalette.getSoftBg(ctx);
         cachedKoshSlate = ctx.getColor(R.color.kosh_slate);
         cachedKoshMauve = ctx.getColor(R.color.kosh_mauve);
         cachedKoshSage = ctx.getColor(R.color.kosh_sage);
@@ -349,6 +428,30 @@ public class FileListAdapter extends BaseAdapter {
         }
         if (ts <= 0L) return "";
         return monthYearFmt.format(new Date(ts));
+    }
+
+    public String getFastScrollLabelAt(int position, int sortMode) {
+        if (displayRows.isEmpty()) return "";
+        int pos = Math.max(0, Math.min(position, displayRows.size() - 1));
+        Object row = displayRows.get(pos);
+        if (row instanceof DateGroupHeader) {
+            String t = ((DateGroupHeader) row).label;
+            return t != null ? t : "";
+        }
+        if (!groupByDay && row instanceof FileItem) {
+            FileItem fi = (FileItem) row;
+            if (sortMode == com.filey.manager.engine.StorageEngine.SORT_NAME_ASC
+                    || sortMode == com.filey.manager.engine.StorageEngine.SORT_NAME_DESC) {
+                String n = fi.name;
+                if (n != null && !n.isEmpty()) {
+                    char ch = Character.toUpperCase(n.charAt(0));
+                    return Character.isLetter(ch) ? String.valueOf(ch) : "#";
+                }
+            } else if (sortMode == com.filey.manager.engine.StorageEngine.SORT_SIZE_DESC) {
+                return fi.isDirectory ? "Folder" : FormatUtils.formatSize(fi.size);
+            }
+        }
+        return getMonthYearLabelAt(pos);
     }
 
     private void rebuildDisplayRows() {
@@ -525,7 +628,15 @@ public class FileListAdapter extends BaseAdapter {
         if (rowObj instanceof GridRow3) {
             return bindGridRow3((GridRow3) rowObj, convertView, parent);
         }
-        return bindSingleItemView((FileItem) rowObj, convertView, parent, viewMode);
+        boolean prevIsFile = (position > 0) && (displayRows.get(position - 1) instanceof FileItem);
+        boolean nextIsFile = (position < displayRows.size() - 1) && (displayRows.get(position + 1) instanceof FileItem);
+        boolean prevSelected = prevIsFile && !selectedPaths.isEmpty()
+                && selectedPaths.contains(((FileItem) displayRows.get(position - 1)).path);
+        boolean nextSelected = nextIsFile && !selectedPaths.isEmpty()
+                && selectedPaths.contains(((FileItem) displayRows.get(position + 1)).path);
+        boolean isFirst = !prevIsFile || prevSelected;
+        boolean isLast = !nextIsFile || nextSelected;
+        return bindSingleItemView((FileItem) rowObj, convertView, parent, viewMode, isFirst, isLast);
     }
 
     private View bindHeaderView(DateGroupHeader header, View convertView, ViewGroup parent) {
@@ -565,22 +676,26 @@ public class FileListAdapter extends BaseAdapter {
         }
 
         int selState = allSel ? 1 : 0;
+        int prevState = h.lastSelState;
         if (h.lastSelState != selState || h.lastAccent != cachedAccent) {
             h.lastSelState = selState;
             h.lastAccent = cachedAccent;
             if (allSel) {
                 h.ring.setColor(cachedAccent);
-                h.ring.setStroke(0, 0);
+                h.ring.setStroke(dp1_5, ThemeHelper.withAlpha(cachedAccent, 90));
                 if (h.ivCheck != null) {
-                    h.ivCheck.setColorFilter(cachedOnAccent);
+                    h.ivCheck.setColorFilter(ThemeHelper.contrastColorFor(cachedAccent));
                     h.ivCheck.setAlpha(1f);
                 }
+                if (prevState == 0) {
+                    ThemeHelper.popInCheck(h.circleTarget);
+                }
             } else {
-                h.ring.setColor(0x00000000);
-                h.ring.setStroke(dp1_5, cachedTertiary);
+                h.ring.setColor(ctx.getColor(R.color.fy_ring_overlay));
+                h.ring.setStroke(dp1_5, ThemeHelper.withAlpha(ctx.getColor(R.color.text_secondary), 165));
                 if (h.ivCheck != null) {
-                    h.ivCheck.setColorFilter(cachedTertiary);
-                    h.ivCheck.setAlpha(0.75f);
+                    h.ivCheck.setColorFilter(ctx.getColor(R.color.text_secondary));
+                    h.ivCheck.setAlpha(0.72f);
                 }
             }
         }
@@ -628,7 +743,7 @@ public class FileListAdapter extends BaseAdapter {
             ItemHolder ih = rowHolder.holders[c];
             if (c < row.count && row.items[c] != null) {
                 if (cell.getVisibility() != View.VISIBLE) cell.setVisibility(View.VISIBLE);
-                bindItemHolder(row.items[c], ih, AppPrefs.VIEW_GRID);
+                bindItemHolder(row.items[c], ih, AppPrefs.VIEW_GRID, true, true);
             } else {
                 ih.boundItem = null;
                 if (cell.getVisibility() != View.INVISIBLE) cell.setVisibility(View.INVISIBLE);
@@ -649,7 +764,8 @@ public class FileListAdapter extends BaseAdapter {
         return h;
     }
 
-    private View bindSingleItemView(FileItem item, View convertView, ViewGroup parent, int effectiveMode) {
+    private View bindSingleItemView(FileItem item, View convertView, ViewGroup parent, int effectiveMode,
+                                    boolean isFirst, boolean isLast) {
         int layoutRes = effectiveMode == AppPrefs.VIEW_GRID
                 ? R.layout.item_file_grid
                 : (effectiveMode == AppPrefs.VIEW_COMPACT ? R.layout.item_file_compact : R.layout.item_file_row);
@@ -667,15 +783,23 @@ public class FileListAdapter extends BaseAdapter {
             h = createItemHolder(v, layoutRes);
             v.setTag(h);
         }
-        bindItemHolder(item, h, effectiveMode);
+        bindItemHolder(item, h, effectiveMode, isFirst, isLast);
         return v;
     }
 
-    private void bindItemHolder(FileItem item, ItemHolder h, int effectiveMode) {
-        h.boundItem = item;
+    private void bindItemHolder(FileItem item, ItemHolder h, int effectiveMode,
+                                boolean isFirst, boolean isLast) {
         boolean selected = !selectedPaths.isEmpty() && selectedPaths.contains(item.path);
+        boolean sameItemListFastPath = (h.boundItem == item) && (effectiveMode != AppPrefs.VIEW_GRID);
+        if ((h.boundItem != item || h.lastSelected != selected) && h.root != null) {
+            h.root.setPressed(false);
+            h.root.jumpDrawablesToCurrentState();
+        }
+        h.boundItem = item;
+        h.lastSelected = selected;
         boolean fav = !favoritePaths.isEmpty() && favoritePaths.contains(item.path);
 
+        if (!sameItemListFastPath) {
         String displayName = item.name;
         if (!item.isDirectory && !cachedShowExt && displayName != null) {
             int dot = displayName.lastIndexOf('.');
@@ -726,20 +850,20 @@ public class FileListAdapter extends BaseAdapter {
                             metaView.setText(baseCount + " · " + FormatUtils.formatSize(cached.totalBytes));
                         } else {
                             metaView.setText(baseCount);
-                            FolderSizeCache.computeAsync(dirPath, (p, stats) -> {
+                            runOrDeferMeta(() -> FolderSizeCache.computeAsync(dirPath, (p, stats) -> {
                                 if (dirPath.equals(metaView.getTag())) {
                                     int cNow = FolderCountCache.getCachedFast(dirPath, showHidden);
                                     String cTxt = cNow >= 0 ? (cNow + (cNow == 1 ? " item" : " items")) : baseCount;
                                     metaView.setText(cTxt + " · " + FormatUtils.formatSize(stats.totalBytes));
                                 }
-                            });
+                            }));
                         }
                     } else {
                         metaView.setText(baseCount);
                     }
 
                     if (knownCount < 0) {
-                        FolderCountCache.computeAsync(dirPath, showHidden, (p, count) -> {
+                        runOrDeferMeta(() -> FolderCountCache.computeAsync(dirPath, showHidden, (p, count) -> {
                             if (dirPath.equals(metaView.getTag())) {
                                 String cTxt = count + (count == 1 ? " item" : " items");
                                 if (showSizes) {
@@ -749,7 +873,7 @@ public class FileListAdapter extends BaseAdapter {
                                     metaView.setText(cTxt);
                                 }
                             }
-                        });
+                        }));
                     }
                 } else {
                     String dateStr = categoryMode
@@ -761,10 +885,10 @@ public class FileListAdapter extends BaseAdapter {
         }
 
         if (h.gridRoot != null) {
-            int targetRadius = fullBleedGrid ? dp12 : dp16;
+            int targetRadius = fullBleedGrid ? outline14.radius : dp16;
             if (h.lastGridRadius != targetRadius) {
                 h.lastGridRadius = targetRadius;
-                h.gridRoot.setOutlineProvider(fullBleedGrid ? outline12 : outline16);
+                h.gridRoot.setOutlineProvider(fullBleedGrid ? outline14 : outline16);
             }
             int targetBgMode = fullBleedGrid
                     ? (selected ? BG_MEDIA_SELECTED : BG_MEDIA_NORMAL)
@@ -777,7 +901,7 @@ public class FileListAdapter extends BaseAdapter {
                 h.lastRootBgNight = cachedIsNight;
                 if (fullBleedGrid) {
                     h.mediaBg.setCornerRadius(dp12);
-                    h.mediaBg.setColor(cachedIsNight ? 0xFF1E2220 : 0xFFD2DAD6);
+                    h.mediaBg.setColor(ctx.getColor(R.color.fy_media_placeholder));
                     if (selected) {
                         h.mediaBg.setStroke(dp2_5, cachedAccent);
                     } else {
@@ -785,7 +909,11 @@ public class FileListAdapter extends BaseAdapter {
                     }
                     h.gridRoot.setBackground(h.mediaBg);
                 } else {
-                    h.gridRoot.setBackgroundResource(selected ? R.drawable.bg_selected_row : R.drawable.bg_flagship_card);
+                    if (selected) {
+                        h.gridRoot.setBackground(FileyThemeEngine.rounded(ctx, cachedSelectedBg, 28f));
+                    } else {
+                        h.gridRoot.setBackgroundResource(R.drawable.bg_fy_card_28);
+                    }
                 }
             }
         }
@@ -802,23 +930,21 @@ public class FileListAdapter extends BaseAdapter {
 
         if (h.badgeIcon != null) {
             if (effectiveMode == AppPrefs.VIEW_LIST) {
-                int targetW = isPdfCard ? dp56 : dp44;
-                if (h.lastBadgeW != targetW) {
-                    h.lastBadgeW = targetW;
+                if (h.lastBadgeW != dp44) {
+                    h.lastBadgeW = dp44;
                     ViewGroup.LayoutParams blp = h.badgeIcon.getLayoutParams();
-                    if (blp != null && (blp.width != targetW || blp.height != dp44)) {
-                        blp.width = targetW;
+                    if (blp != null && (blp.width != dp44 || blp.height != dp44)) {
+                        blp.width = dp44;
                         blp.height = dp44;
                         h.badgeIcon.setLayoutParams(blp);
                     }
                 }
             } else if (effectiveMode == AppPrefs.VIEW_GRID) {
-                int targetW = isPdfCard ? dp52 : dp46;
-                if (h.lastBadgeW != targetW) {
-                    h.lastBadgeW = targetW;
+                if (h.lastBadgeW != dp46) {
+                    h.lastBadgeW = dp46;
                     ViewGroup.LayoutParams blp = h.badgeIcon.getLayoutParams();
-                    if (blp != null && (blp.width != targetW || blp.height != dp46)) {
-                        blp.width = targetW;
+                    if (blp != null && (blp.width != dp46 || blp.height != dp46)) {
+                        blp.width = dp46;
                         blp.height = dp46;
                         h.badgeIcon.setLayoutParams(blp);
                     }
@@ -835,7 +961,8 @@ public class FileListAdapter extends BaseAdapter {
             }
             if (h.badgeIcon != null) {
                 int targetBadgeMode = isPdfCard ? BADGE_PDF
-                        : (isGridBadgeThumb && isApkFile ? BADGE_APK : BADGE_NORMAL);
+                        : (isGridBadgeThumb && isApkFile ? BADGE_APK
+                        : (effectiveMode == AppPrefs.VIEW_GRID && item.isDirectory ? BADGE_GRID_DIR : BADGE_NORMAL));
                 if (h.lastBadgeMode != targetBadgeMode || h.lastBadgeTint != iconTint || h.lastBadgeNight != cachedIsNight) {
                     h.lastBadgeMode = targetBadgeMode;
                     h.lastBadgeTint = iconTint;
@@ -844,16 +971,14 @@ public class FileListAdapter extends BaseAdapter {
                         h.badgeIcon.setPadding(dp1, dp1, dp1, dp1);
                         h.badgeIcon.setBackgroundResource(R.drawable.bg_pdf_paper_card);
                         h.ivIcon.setColorFilter(iconTint);
-                    } else if (targetBadgeMode == BADGE_APK) {
+                    } else if (targetBadgeMode == BADGE_APK || targetBadgeMode == BADGE_GRID_DIR) {
                         h.badgeIcon.setPadding(0, 0, 0, 0);
                         h.badgeIcon.setBackground(null);
                         h.ivIcon.setColorFilter(iconTint);
                     } else {
                         h.badgeIcon.setPadding(0, 0, 0, 0);
-                        int fillAlpha = cachedIsNight ? 38 : 28;
-                        int rimAlpha = cachedIsNight ? 68 : 48;
-                        h.badgeBg.setColor(ThemeHelper.withAlpha(iconTint, fillAlpha));
-                        h.badgeBg.setStroke(dp1, ThemeHelper.withAlpha(iconTint, rimAlpha));
+                        h.badgeBg.setColor(resolveFyBadgeBg(item, iconTint));
+                        h.badgeBg.setStroke(0, 0);
                         h.badgeIcon.setBackground(h.badgeBg);
                         h.ivIcon.setColorFilter(iconTint);
                     }
@@ -921,16 +1046,39 @@ public class FileListAdapter extends BaseAdapter {
             }
         }
 
+        } // end !sameItemListFastPath
+
         if (h.ivCheck != null) {
-            int chkVis = selected ? View.VISIBLE : View.GONE;
+            boolean showUnselectedRing = isSelectionMode();
+            int chkVis = (selected || showUnselectedRing) ? View.VISIBLE : View.GONE;
             if (h.ivCheck.getVisibility() != chkVis) h.ivCheck.setVisibility(chkVis);
-            if (selected && (!h.checkBgAttached || h.lastCheckAccent != cachedAccent)) {
+            if (selected) {
+                boolean wasAttached = h.checkBgAttached;
                 h.checkBgAttached = true;
                 h.lastCheckAccent = cachedAccent;
                 h.checkBg.setColor(cachedAccent);
-                h.checkBg.setStroke(dp1_5, 0xFFFFFFFF);
+                if (effectiveMode == AppPrefs.VIEW_GRID) {
+                    h.checkBg.setStroke(dp1_5, 0xFFFFFFFF);
+                } else {
+                    h.checkBg.setStroke(0, 0);
+                }
                 h.ivCheck.setBackground(h.checkBg);
-                h.ivCheck.setColorFilter(cachedOnAccent);
+                h.ivCheck.setImageResource(R.drawable.ic_fl_check);
+                h.ivCheck.setColorFilter(ThemeHelper.contrastColorFor(cachedAccent));
+                if (!wasAttached) {
+                    ThemeHelper.popInCheck(h.ivCheck);
+                }
+            } else if (showUnselectedRing) {
+                h.checkBgAttached = false;
+                if (effectiveMode == AppPrefs.VIEW_GRID) {
+                    h.checkBg.setColor(0x5C000000);
+                    h.checkBg.setStroke(dp1_5, 0xF0FFFFFF);
+                } else {
+                    h.checkBg.setColor(ctx.getColor(R.color.fy_ring_overlay));
+                    h.checkBg.setStroke(dp1_5, ThemeHelper.withAlpha(ctx.getColor(R.color.text_secondary), 165));
+                }
+                h.ivCheck.setBackground(h.checkBg);
+                h.ivCheck.setImageDrawable(null);
             }
         }
 
@@ -940,10 +1088,37 @@ public class FileListAdapter extends BaseAdapter {
         }
 
         if (effectiveMode != AppPrefs.VIEW_GRID) {
-            int targetBg = selected ? BG_CARD_SELECTED : BG_CARD_NORMAL;
-            if (h.lastRootBgMode != targetBg) {
-                h.lastRootBgMode = targetBg;
-                h.root.setBackgroundResource(selected ? R.drawable.bg_selected_row : R.drawable.bg_flagship_card);
+            boolean selMode = isSelectionMode();
+            int cornerMask = (isFirst ? 1 : 0) | (isLast ? 2 : 0) | (selected ? 4 : 0) | (selMode ? 8 : 0);
+            if (h.lastCornerMask != cornerMask || h.lastRootBgAccent != cachedAccent || h.lastRootBgNight != cachedIsNight) {
+                h.lastCornerMask = cornerMask;
+                h.lastRootBgAccent = cachedAccent;
+                h.lastRootBgNight = cachedIsNight;
+                if (selected) {
+                    float pillR = dp16;
+                    float[] radii = new float[]{pillR, pillR, pillR, pillR, pillR, pillR, pillR, pillR};
+                    h.selectedCardBg.setCornerRadii(radii);
+                    h.selectedRippleMask.setCornerRadii(radii);
+                    int selFill = blendRgb(cachedCardBg, cachedAccent, cachedIsNight ? 0.22f : 0.14f);
+                    h.selectedCardBg.setColor(selFill);
+                    h.selectedCardBg.setStroke(0, 0);
+                    h.root.setBackground(h.selectedInsetBg);
+                    h.root.setPadding(0, h.selectedPadV, 0, h.selectedPadV);
+                } else {
+                    float topR = isFirst ? dp28 : 0f;
+                    float botR = isLast ? dp28 : 0f;
+                    float[] radii = new float[]{topR, topR, topR, topR, botR, botR, botR, botR};
+                    h.rowCardBg.setCornerRadii(radii);
+                    h.rowRippleMask.setCornerRadii(radii);
+                    h.rowCardBg.setColor(cachedCardBg);
+                    h.rowCardBg.setStroke(0, 0);
+                    h.root.setBackground(h.rowRippleBg);
+                    h.root.setPadding(0, 0, 0, 0);
+                }
+            }
+            if (h.vRowDivider != null) {
+                int divVis = (isLast || selected) ? View.GONE : View.VISIBLE;
+                if (h.vRowDivider.getVisibility() != divVis) h.vRowDivider.setVisibility(divVis);
             }
         }
 
@@ -982,23 +1157,80 @@ public class FileListAdapter extends BaseAdapter {
         }
     }
 
+    private int classifyDirCategory(FileItem item) {
+        if (!item.isDirectory || item.name == null) return 0;
+        String n = item.name.toLowerCase(java.util.Locale.ROOT);
+        if (n.equals("download") || n.equals("downloads")) return 1;
+        if (n.equals("dcim") || n.equals("pictures") || n.equals("screenshots")
+                || n.equals("camera") || n.equals("photos")) return 2;
+        if (n.equals("movies") || n.equals("video") || n.equals("videos")) return 3;
+        if (n.equals("music") || n.equals("audio") || n.equals("ringtones")
+                || n.equals("notifications")
+                || n.equals("podcasts") || n.equals("recordings")) return 4;
+        if (n.equals("documents") || n.equals("docs")) return 5;
+        if (n.equals("apps") || n.equals("apks")) return 6;
+        return 0;
+    }
+
     private int resolveKoshIcon(FileItem item) {
-        if (item.isDirectory) return R.drawable.ic_kosh_folder;
-        if (item.isImageFlag) return R.drawable.ic_kosh_image;
-        if (item.isVideoFlag) return R.drawable.ic_kosh_film;
-        if (item.isAudioFlag) return R.drawable.ic_kosh_music;
-        if (item.isArchive) return R.drawable.ic_kosh_archive;
-        if (item.isApk) return R.drawable.ic_kosh_apk;
-        return R.drawable.ic_kosh_file;
+        if (item.isDirectory) {
+            switch (classifyDirCategory(item)) {
+                case 1: return R.drawable.ic_fl_download;
+                case 2: return R.drawable.ic_fl_image;
+                case 3: return R.drawable.ic_fl_video;
+                case 4: return R.drawable.ic_fl_music;
+                case 5: return R.drawable.ic_fl_doc;
+                case 6: return R.drawable.ic_fl_apps;
+                default: return R.drawable.ic_fl_folder;
+            }
+        }
+        if (item.isImageFlag) return R.drawable.ic_fl_image;
+        if (item.isVideoFlag) return R.drawable.ic_fl_video;
+        if (item.isAudioFlag) return R.drawable.ic_fl_music;
+        if (item.isArchive) return R.drawable.ic_fl_zip;
+        if (item.isApk) return R.drawable.ic_fl_apk;
+        return R.drawable.ic_fl_doc;
     }
 
     private int resolveKoshTint(FileItem item) {
-        if (item.isDirectory) return cachedAccent;
-        if (item.isImageFlag) return cachedKoshSlate;
-        if (item.isVideoFlag) return cachedKoshMauve;
-        if (item.isAudioFlag) return cachedKoshSage;
-        if (item.isArchive) return cachedKoshBrass;
-        if (item.isApk) return cachedKoshSage;
-        return cachedKoshClay;
+        boolean dark = cachedIsNight;
+        if (item.isDirectory) {
+            switch (classifyDirCategory(item)) {
+                case 1: return ctx.getColor(R.color.fy_badge_blue_fg);
+                case 2: return ctx.getColor(R.color.cat_images);
+                case 3: return ctx.getColor(R.color.cat_videos);
+                case 4: return ctx.getColor(R.color.cat_audio);
+                case 5: return ctx.getColor(R.color.cat_documents);
+                case 6: return dark ? AccentPalette.getHeroSubText(ctx) : AccentPalette.getHeroContainer(ctx);
+                default: return cachedAccent;
+            }
+        }
+        if (item.isImageFlag) return ctx.getColor(R.color.cat_images);
+        if (item.isVideoFlag) return ctx.getColor(R.color.cat_videos);
+        if (item.isAudioFlag) return ctx.getColor(R.color.cat_audio);
+        if (item.isArchive) return ctx.getColor(R.color.fy_badge_amber_fg);
+        if (item.isApk) return dark ? AccentPalette.getHeroSubText(ctx) : AccentPalette.getHeroContainer(ctx);
+        return ctx.getColor(R.color.cat_documents);
+    }
+
+    private int resolveFyBadgeBg(FileItem item, int iconTint) {
+        boolean dark = cachedIsNight;
+        if (item.isDirectory) {
+            switch (classifyDirCategory(item)) {
+                case 1: return ctx.getColor(R.color.cat_downloads_bg);
+                case 2: return ctx.getColor(R.color.cat_images_bg);
+                case 3: return ctx.getColor(R.color.cat_videos_bg);
+                case 4: return ctx.getColor(R.color.cat_audio_bg);
+                case 5: return ctx.getColor(R.color.cat_documents_bg);
+                case 6: return dark ? AccentPalette.getHeroContainer(ctx) : AccentPalette.getSoftBg(ctx);
+                default: return ThemeHelper.withAlpha(iconTint, dark ? 44 : 30);
+            }
+        }
+        if (item.isImageFlag) return ctx.getColor(R.color.cat_images_bg);
+        if (item.isVideoFlag) return ctx.getColor(R.color.cat_videos_bg);
+        if (item.isAudioFlag) return ctx.getColor(R.color.cat_audio_bg);
+        if (item.isArchive) return ctx.getColor(R.color.fy_badge_amber_bg);
+        if (item.isApk) return dark ? AccentPalette.getHeroContainer(ctx) : AccentPalette.getSoftBg(ctx);
+        return ctx.getColor(R.color.cat_documents_bg);
     }
 }

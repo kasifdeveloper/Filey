@@ -1,6 +1,7 @@
 package com.filey.manager.util;
 
 import android.app.Activity;
+import android.app.UiModeManager;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -42,6 +43,30 @@ public final class ThemeHelper {
         } catch (Throwable ignored) {
             return base;
         }
+    }
+
+    public static void syncApplicationNightMode(Context ctx) {
+        if (ctx == null || Build.VERSION.SDK_INT < 31) return;
+        try {
+            Context app = ctx.getApplicationContext();
+            UiModeManager um = (app != null ? app : ctx).getSystemService(UiModeManager.class);
+            if (um == null) return;
+            int mode = AppPrefs.getThemeMode(ctx);
+            int target = (mode == AppPrefs.THEME_DARK)
+                    ? UiModeManager.MODE_NIGHT_YES
+                    : (mode == AppPrefs.THEME_LIGHT)
+                    ? UiModeManager.MODE_NIGHT_NO
+                    : UiModeManager.MODE_NIGHT_AUTO;
+            um.setApplicationNightMode(target);
+        } catch (Throwable ignored) {}
+    }
+
+    public static boolean isSystemNightNow(Context ctx) {
+        if (ctx == null) return false;
+        Context app = ctx.getApplicationContext();
+        int current = (app != null ? app : ctx).getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK;
+        return current == Configuration.UI_MODE_NIGHT_YES;
     }
 
     public static boolean isNightActive(Context ctx) {
@@ -153,6 +178,42 @@ public final class ThemeHelper {
     }
 
     @SuppressWarnings("deprecation")
+    public static void setSystemBarAppearance(Activity activity, boolean darkBg) {
+        if (activity == null) return;
+        try {
+            Window window = activity.getWindow();
+            if (window == null) return;
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsetsController ctrl = window.getInsetsController();
+                if (ctrl != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    ctrl.setSystemBarsAppearance(darkBg ? 0 : mask, mask);
+                }
+            } else {
+                View decor = window.getDecorView();
+                if (decor != null) {
+                    int flags = decor.getSystemUiVisibility();
+                    if (darkBg) {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                        }
+                    } else {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                        }
+                    }
+                    decor.setSystemUiVisibility(flags);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    @SuppressWarnings("deprecation")
     public static void setImmersiveFullscreen(Activity activity, boolean immersive) {
         if (activity == null) return;
         try {
@@ -201,21 +262,39 @@ public final class ThemeHelper {
      * allowing the underlying image/PDF canvas to bleed 100% edge-to-edge with zero top black bar.
      */
     @SuppressWarnings("deprecation")
+    public static int getFallbackStatusBarHeight(Context ctx) {
+        if (ctx == null) return 0;
+        int resId = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int px = resId > 0 ? ctx.getResources().getDimensionPixelSize(resId) : 0;
+        return Math.max(px, dp(ctx, 24));
+    }
+
     public static void applyOverlayBarInsets(View topBar, View bottomBar) {
         if (topBar != null) {
             final int origL = topBar.getPaddingLeft();
             final int origT = topBar.getPaddingTop();
             final int origR = topBar.getPaddingRight();
             final int origB = topBar.getPaddingBottom();
+            final int fallbackTop = getFallbackStatusBarHeight(topBar.getContext());
+            final int[] lastValidTop = new int[]{ fallbackTop };
+            // Immediately apply safe status bar clearance so topBar can never flash or clip at y=0
+            topBar.setPadding(origL, origT + fallbackTop, origR, origB);
             topBar.setOnApplyWindowInsetsListener((v, insets) -> {
-                int topInset;
+                int topInset = 0;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     topInset = insets.getInsetsIgnoringVisibility(
                             WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top;
                 } else {
                     topInset = insets.getSystemWindowInsetTop();
                 }
-                v.setPadding(origL, origT + topInset, origR, origB);
+                if (topInset > 0) {
+                    lastValidTop[0] = topInset;
+                }
+                int safeTop = Math.max(lastValidTop[0], fallbackTop);
+                int targetPadT = origT + safeTop;
+                if (v.getPaddingTop() != targetPadT) {
+                    v.setPadding(origL, targetPadT, origR, origB);
+                }
                 return insets;
             });
             topBar.requestApplyInsets();
@@ -254,9 +333,9 @@ public final class ThemeHelper {
             Window window = activity.getWindow();
             if (window == null) return;
             boolean dark = isNightActive(activity);
-            int bgPrimary = activity.getColor(R.color.bg_primary);
+            int statusBg = activity.getColor(R.color.fy_card);
             int bgNav = activity.getColor(R.color.bg_nav_bar);
-            window.setStatusBarColor(bgPrimary);
+            window.setStatusBarColor(statusBg);
             window.setNavigationBarColor(bgNav);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -284,5 +363,147 @@ public final class ThemeHelper {
                 decor.setSystemUiVisibility(flags);
             }
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Renders a tinted vector icon tightly centered beside the label inside any TextView pill
+     * (works on match_parent, weighted, and wrap_content TextViews on API 26+ without clipping
+     * or pinning the icon to the far-left edge).
+     */
+    public static void setCenteredIconText(android.widget.TextView tv, int iconRes, int tint,
+                                           String label, int iconDp, int gapDp) {
+        if (tv == null) return;
+        String text = label != null ? label.replace("\uFFFC", "").trim() : "";
+        tv.setCompoundDrawables(null, null, null, null);
+        if (iconRes == 0) {
+            tv.setText(text);
+            return;
+        }
+        try {
+            android.content.Context ctx = tv.getContext();
+            android.graphics.drawable.Drawable dr = ctx.getDrawable(iconRes);
+            if (dr == null) {
+                tv.setText(text);
+                return;
+            }
+            dr = dr.mutate();
+            int sz = dp(ctx, iconDp);
+            dr.setBounds(0, 0, sz, sz);
+            dr.setTint(tint);
+
+            final int gapPx = dp(ctx, gapDp);
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+            sb.append("\uFFFC");
+            sb.setSpan(new CenteredImageSpan(dr), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (!text.isEmpty()) {
+                sb.append(" ");
+                sb.setSpan(new android.text.style.ReplacementSpan() {
+                    @Override
+                    public int getSize(android.graphics.Paint paint, CharSequence t, int start, int end,
+                                       android.graphics.Paint.FontMetricsInt fm) {
+                        return gapPx;
+                    }
+                    @Override
+                    public void draw(android.graphics.Canvas canvas, CharSequence t, int start, int end,
+                                     float x, int top, int y, int bottom, android.graphics.Paint paint) {
+                    }
+                }, 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.append(text);
+            }
+            tv.setText(sb);
+        } catch (Throwable t) {
+            tv.setText(text);
+        }
+    }
+
+
+    /**
+     * Computes WCAG 2.1 relative luminance for any ARGB color and returns crisp dark ink
+     * on light/pastel backgrounds or crisp white on dark backgrounds (guaranteed high contrast).
+     */
+    public static int contrastColorFor(int bgColor) {
+        double r = linearizeChannel(Color.red(bgColor) / 255.0);
+        double g = linearizeChannel(Color.green(bgColor) / 255.0);
+        double b = linearizeChannel(Color.blue(bgColor) / 255.0);
+        double lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return lum > 0.36 ? 0xFF0A1F1E : 0xFFFFFFFF;
+    }
+
+    private static double linearizeChannel(double c) {
+        return c <= 0.03928 ? (c / 12.92) : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    /**
+     * Applies WCAG-safe foreground text and compound-drawable tint for a chip/pill background.
+     */
+    public static void applyChipContrast(android.widget.TextView tv, int bgColor) {
+        if (tv == null) return;
+        int fg = contrastColorFor(bgColor);
+        tv.setTextColor(fg);
+        tv.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(fg));
+    }
+
+    /**
+     * Builds a rounded-corner Material RippleDrawable with an exact rounded mask (zero square flash).
+     */
+    public static android.graphics.drawable.RippleDrawable rippleRounded(Context ctx, int fillColor, float radiusDp) {
+        return rippleRoundedStroke(ctx, fillColor, 0, 0f, radiusDp);
+    }
+
+    public static android.graphics.drawable.RippleDrawable rippleRoundedStroke(
+            Context ctx, int fillColor, int strokeColor, float strokeDp, float radiusDp) {
+        float r = dp(ctx, radiusDp);
+        GradientDrawable content = new GradientDrawable();
+        content.setShape(GradientDrawable.RECTANGLE);
+        content.setCornerRadius(r);
+        content.setColor(fillColor);
+        if (strokeDp > 0f && strokeColor != 0) {
+            content.setStroke(dp(ctx, strokeDp), strokeColor);
+        }
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.RECTANGLE);
+        mask.setCornerRadius(r);
+        mask.setColor(0xFFFFFFFF);
+        int rip = ctx.getColor(R.color.bg_card_ripple);
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(rip), content, mask);
+    }
+
+
+    /**
+     * Subtle Material 3 Expressive spring pop-in for selection check badges.
+     */
+    public static void popInCheck(View v) {
+        if (v == null || !v.isAttachedToWindow() || !v.isLaidOut()) return;
+        if (MotionSpec.isReducedMotion(v.getContext())) return;
+        v.animate().cancel();
+        v.setScaleX(0.80f);
+        v.setScaleY(0.80f);
+        v.setAlpha(0.75f);
+        v.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(95L)
+                .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .start();
+    }
+
+    private static final class CenteredImageSpan extends android.text.style.ImageSpan {
+        CenteredImageSpan(android.graphics.drawable.Drawable d) {
+            super(d, ALIGN_BOTTOM);
+        }
+        @Override
+        public void draw(android.graphics.Canvas canvas, CharSequence text, int start, int end,
+                         float x, int top, int y, int bottom, android.graphics.Paint paint) {
+            android.graphics.drawable.Drawable b = getDrawable();
+            if (b == null) return;
+            canvas.save();
+            android.graphics.Paint.FontMetricsInt fm = paint.getFontMetricsInt();
+            int transY = y + ((fm.descent + fm.ascent - b.getBounds().bottom) / 2);
+            canvas.translate(x, transY);
+            b.draw(canvas);
+            canvas.restore();
+        }
     }
 }

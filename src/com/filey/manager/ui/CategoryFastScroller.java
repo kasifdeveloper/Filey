@@ -32,7 +32,7 @@ public class CategoryFastScroller extends View {
         String getLabelForPosition(int position);
     }
 
-    private static final long AUTO_HIDE_DELAY_MS = 1200L;
+    private static final long AUTO_HIDE_DELAY_MS = 1000L;
 
     private final Paint thumbFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint thumbStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -45,10 +45,10 @@ public class CategoryFastScroller extends View {
     private final Path arrowPath = new Path();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private ListView listView;
+    private AbsListView listView;
     private LabelProvider labelProvider;
     private AbsListView.OnScrollListener scrollDelegate;
-    private int minItemsToShow = 8;
+    private int minItemsToShow = 5;
 
     private float thumbW;
     private float thumbH;
@@ -114,15 +114,15 @@ public class CategoryFastScroller extends View {
     }
 
     private void init(Context ctx) {
-        thumbW = ThemeHelper.dp(ctx, 28f);
-        thumbH = ThemeHelper.dp(ctx, 38f);
-        thumbRadius = ThemeHelper.dp(ctx, 19f);
-        edgeInset = ThemeHelper.dp(ctx, 0f);
+        thumbW = ThemeHelper.dp(ctx, 20f);
+        thumbH = ThemeHelper.dp(ctx, 34f);
+        thumbRadius = ThemeHelper.dp(ctx, 11f);
+        edgeInset = ThemeHelper.dp(ctx, 5f);
         topPad = ThemeHelper.dp(ctx, 16f);
         bottomPad = ThemeHelper.dp(ctx, 92f);
-        bubbleH = ThemeHelper.dp(ctx, 26f);
-        bubblePadH = ThemeHelper.dp(ctx, 10f);
-        bubbleGap = ThemeHelper.dp(ctx, 8f);
+        bubbleH = ThemeHelper.dp(ctx, 24f);
+        bubblePadH = ThemeHelper.dp(ctx, 9f);
+        bubbleGap = ThemeHelper.dp(ctx, 7f);
         strokeW = Math.max(1f, ThemeHelper.dp(ctx, 1f));
 
         thumbFillPaint.setStyle(Paint.Style.FILL);
@@ -130,7 +130,7 @@ public class CategoryFastScroller extends View {
         thumbStrokePaint.setStrokeWidth(strokeW);
 
         arrowPaint.setStyle(Paint.Style.STROKE);
-        arrowPaint.setStrokeWidth(ThemeHelper.dp(ctx, 1.7f));
+        arrowPaint.setStrokeWidth(ThemeHelper.dp(ctx, 1.55f));
         arrowPaint.setStrokeCap(Paint.Cap.ROUND);
         arrowPaint.setStrokeJoin(Paint.Join.ROUND);
 
@@ -138,7 +138,7 @@ public class CategoryFastScroller extends View {
         bubbleStrokePaint.setStyle(Paint.Style.STROKE);
         bubbleStrokePaint.setStrokeWidth(strokeW);
 
-        bubbleTextPaint.setTextSize(ThemeHelper.dp(ctx, 11.5f));
+        bubbleTextPaint.setTextSize(ThemeHelper.dp(ctx, 11f));
         bubbleTextPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         bubbleTextPaint.setTextAlign(Paint.Align.CENTER);
 
@@ -171,22 +171,28 @@ public class CategoryFastScroller extends View {
 
     public void refreshThemeColors() {
         Context ctx = getContext();
-        int dock = ctx.getColor(R.color.bg_float_dock);
-        int rim = ctx.getColor(R.color.surface_rim_strong);
-        int textPrimary = ctx.getColor(R.color.text_primary);
-        int accent = AccentPalette.getAccentColor(ctx);
+        int dock = AccentPalette.getHeroContainer(ctx);
+        int rim = AccentPalette.getHeroSubText(ctx);
+        int heroText = ctx.getColor(R.color.fy_hero_text);
 
         thumbFillPaint.setColor(dock);
-        thumbStrokePaint.setColor(dragging ? accent : rim);
-        arrowPaint.setColor(dragging ? accent : textPrimary);
+        thumbStrokePaint.setColor(dragging ? heroText : ThemeHelper.withAlpha(rim, 120));
+        arrowPaint.setColor(heroText);
 
         bubbleFillPaint.setColor(dock);
-        bubbleStrokePaint.setColor(dragging ? accent : rim);
-        bubbleTextPaint.setColor(textPrimary);
+        bubbleStrokePaint.setColor(dragging ? heroText : ThemeHelper.withAlpha(rim, 120));
+        bubbleTextPaint.setColor(heroText);
         invalidate();
     }
 
-    public void attach(ListView lv, LabelProvider provider) {
+    public void attach(AbsListView lv, LabelProvider provider) {
+        if (this.listView != null && this.listView != lv) {
+            this.listView.setOnScrollListener(null);
+            activeVisible = false;
+            dragging = false;
+            mainHandler.removeCallbacks(hideRunnable);
+            setAlpha(0f);
+        }
         this.listView = lv;
         this.labelProvider = provider;
         if (lv == null) return;
@@ -217,16 +223,27 @@ public class CategoryFastScroller extends View {
                 if (scrollDelegate != null) {
                     scrollDelegate.onScroll(view, firstVisibleItem, visibleItemCount, totalItemCount);
                 }
-                if (firstVisibleItem != lastFirstVisible) {
+                boolean firstChanged = (firstVisibleItem != lastFirstVisible);
+                if (firstChanged) {
                     boolean down = firstVisibleItem >= lastFirstVisible;
                     lastFirstVisible = firstVisibleItem;
                     if (view.getAdapter() instanceof FileListAdapter) {
                         ((FileListAdapter) view.getAdapter()).prefetchAhead(firstVisibleItem, visibleItemCount, down);
                     }
-                    if (!dragging && totalItemCount >= minItemsToShow) {
-                        int maxFirst = Math.max(1, totalItemCount - Math.max(1, visibleItemCount));
-                        scrollFraction = Math.max(0f, Math.min(1f, (float) firstVisibleItem / maxFirst));
-                        updateLabel(firstVisibleItem);
+                }
+                if (!dragging && totalItemCount >= minItemsToShow && view.getChildCount() > 0) {
+                    View firstChild = view.getChildAt(0);
+                    int childH = Math.max(1, firstChild.getHeight());
+                    float subOffset = Math.max(0f, Math.min(1f, (float) (view.getPaddingTop() - firstChild.getTop()) / childH));
+                    float exactPos = firstVisibleItem + subOffset;
+                    float viewportH = Math.max(1f, view.getHeight() - view.getPaddingTop() - view.getPaddingBottom());
+                    float visibleSpan = Math.max(0.5f, viewportH / childH);
+                    float maxScrollItems = Math.max(1f, totalItemCount - visibleSpan);
+                    float nextFrac = Math.max(0f, Math.min(1f, exactPos / maxScrollItems));
+                    int labelPos = Math.max(0, Math.min(totalItemCount - 1, Math.round(exactPos)));
+                    if (firstChanged || Math.abs(nextFrac - scrollFraction) > 0.0005f) {
+                        scrollFraction = nextFrac;
+                        updateLabel(labelPos);
                         if (activeVisible) invalidate();
                     }
                 }
@@ -358,21 +375,24 @@ public class CategoryFastScroller extends View {
         if (getAlpha() <= 0.01f || getWidth() <= 0 || getHeight() <= 0) return;
 
         float cy = getThumbCenterY();
+        float curW = dragging ? thumbW + ThemeHelper.dp(getContext(), 3.5f) : thumbW;
+        float curH = dragging ? thumbH + ThemeHelper.dp(getContext(), 4f) : thumbH;
         float right = getWidth() - edgeInset;
-        float left = right - thumbW;
-        float top = cy - thumbH / 2f;
-        float bottom = cy + thumbH / 2f;
+        float left = right - curW;
+        float top = cy - curH / 2f;
+        float bottom = cy + curH / 2f;
+        float curR = curW * 0.5f;
 
-        // Compact right-docked capsule thumb
-        thumbRect.set(left, top, right + thumbRadius * 0.5f, bottom);
-        canvas.drawRoundRect(thumbRect, thumbRadius, thumbRadius, thumbFillPaint);
-        canvas.drawRoundRect(thumbRect, thumbRadius, thumbRadius, thumbStrokePaint);
+        // Ultra-compact detached floating stadium pill thumb
+        thumbRect.set(left, top, right, bottom);
+        canvas.drawRoundRect(thumbRect, curR, curR, thumbFillPaint);
+        canvas.drawRoundRect(thumbRect, curR, curR, thumbStrokePaint);
 
-        // Crisp Lucide-style Up / Down Chevrons inside thumb
-        float cx = left + thumbW * 0.52f;
-        float chevW = ThemeHelper.dp(getContext(), 3.6f);
-        float chevH = ThemeHelper.dp(getContext(), 3.2f);
-        float chevGap = ThemeHelper.dp(getContext(), 2.6f);
+        // Crisp micro Up / Down Chevrons centered inside floating pill
+        float cx = (left + right) * 0.5f;
+        float chevW = ThemeHelper.dp(getContext(), 2.9f);
+        float chevH = ThemeHelper.dp(getContext(), 2.5f);
+        float chevGap = ThemeHelper.dp(getContext(), 2.3f);
 
         // Up chevron
         arrowPath.reset();

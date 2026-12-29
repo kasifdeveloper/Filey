@@ -195,9 +195,10 @@ public class ImageViewerActivity extends BaseFileyActivity {
 
     private void applyFavState(boolean starred) {
         int accent = AccentPalette.getAccentColor(this);
-        int col = starred ? accent : COLOR_MUTED;
+        int muted = getColor(R.color.text_primary);
+        int col = starred ? accent : muted;
         btnFav.setColorFilter(col);
-        tvFav.setTextColor(starred ? accent : 0xFFB5ADA2);
+        tvFav.setTextColor(starred ? accent : muted);
     }
 
     private void openMoreMenu() {
@@ -335,6 +336,10 @@ public class ImageViewerActivity extends BaseFileyActivity {
         final long sizeBytes = f.length();
 
         applyFavState(FavoritesStore.get(this).isFavorite(path));
+        MediaPlayerUiHelper.bindImageViewerChrome(this, findViewById(android.R.id.content), paths, index,
+                targetIdx -> { index = targetIdx; loadCurrentFresh(); },
+                this::openMoreMenu,
+                this::openMoreMenu);
 
         if (activeDecodeFuture != null) {
             activeDecodeFuture.cancel(true);
@@ -391,6 +396,10 @@ public class ImageViewerActivity extends BaseFileyActivity {
         final long sizeBytes = f.length();
 
         applyFavState(FavoritesStore.get(this).isFavorite(path));
+        MediaPlayerUiHelper.bindImageViewerChrome(this, findViewById(android.R.id.content), paths, index,
+                targetIdx -> { index = targetIdx; loadCurrentFresh(); },
+                this::openMoreMenu,
+                this::openMoreMenu);
 
         DecodedImage cached = decodedCache.get(path);
         if (cached != null && cached.bitmap != null && !cached.bitmap.isRecycled()) {

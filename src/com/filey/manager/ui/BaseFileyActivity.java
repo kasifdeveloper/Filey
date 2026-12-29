@@ -8,11 +8,15 @@ import com.filey.manager.R;
 import com.filey.manager.data.AppPrefs;
 import com.filey.manager.service.FileTaskService;
 import com.filey.manager.ui.view.KoshProgressSheet;
+import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.ThemeHelper;
 
 public abstract class BaseFileyActivity extends Activity {
     private int appliedThemeMode = AppPrefs.THEME_SYSTEM;
+    private boolean appliedNightActive = false;
     private int appliedAccent = 0;
+    private boolean appliedWallpaperTheme = false;
+    private int appliedResolvedAccent = 0;
     private int appliedTextScale = AppPrefs.TEXT_DEFAULT;
 
     private KoshProgressSheet globalTaskSheet;
@@ -65,11 +69,11 @@ public abstract class BaseFileyActivity extends Activity {
     };
 
     private static int iconForTaskAction(String action) {
-        if (FileTaskService.ACTION_MOVE.equals(action)) return R.drawable.ic_kosh_move;
+        if (FileTaskService.ACTION_MOVE.equals(action)) return R.drawable.ic_fl_move;
         if (FileTaskService.ACTION_COMPRESS.equals(action) || FileTaskService.ACTION_EXTRACT.equals(action)) {
-            return R.drawable.ic_kosh_archive;
+            return R.drawable.ic_fl_zip;
         }
-        return R.drawable.ic_kosh_copy;
+        return R.drawable.ic_fl_copy;
     }
 
     @Override
@@ -80,7 +84,10 @@ public abstract class BaseFileyActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         appliedThemeMode = AppPrefs.getThemeMode(this);
+        appliedNightActive = ThemeHelper.isNightActive(this);
         appliedAccent = AppPrefs.getAccentIndex(this);
+        appliedWallpaperTheme = AppPrefs.isWallpaperThemeEnabled(this);
+        appliedResolvedAccent = AccentPalette.getAccentColor(this);
         appliedTextScale = AppPrefs.getTextScaleIndex(this);
         super.onCreate(savedInstanceState);
     }
@@ -95,13 +102,26 @@ public abstract class BaseFileyActivity extends Activity {
         if (shouldApplyDefaultSystemBars()) {
             ThemeHelper.applySystemBars(this);
         }
+        if (getWindow() != null && getWindow().getDecorView() != null) {
+            AccentPalette.applyToTree(getWindow().getDecorView());
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (appliedThemeMode != AppPrefs.getThemeMode(this)
+        if (appliedWallpaperTheme || AppPrefs.isWallpaperThemeEnabled(this)) {
+            AccentPalette.refreshWallpaperIfChanged(this);
+        }
+        int curThemeMode = AppPrefs.getThemeMode(this);
+        boolean expectedNight = (curThemeMode == AppPrefs.THEME_SYSTEM)
+                ? ThemeHelper.isSystemNightNow(this)
+                : ThemeHelper.isNightActive(this);
+        if (appliedThemeMode != curThemeMode
+                || appliedNightActive != expectedNight
                 || appliedAccent != AppPrefs.getAccentIndex(this)
+                || appliedWallpaperTheme != AppPrefs.isWallpaperThemeEnabled(this)
+                || appliedResolvedAccent != AccentPalette.getAccentColor(this)
                 || appliedTextScale != AppPrefs.getTextScaleIndex(this)) {
             recreate();
             return;

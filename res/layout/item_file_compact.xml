@@ -2,55 +2,56 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/row_root"
     android:layout_width="match_parent"
-    android:layout_height="50dp"
-    android:background="@drawable/bg_flagship_card"
+    android:layout_height="56dp"
+    android:background="@drawable/bg_fy_pill_20"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="10dp"
+    android:paddingStart="12dp"
     android:paddingEnd="8dp">
 
     <FrameLayout
         android:id="@+id/badge_file_icon"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
-        android:background="@drawable/bg_flagship_icon_badge">
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@drawable/bg_fy_pill_18">
 
         <ImageView
             android:id="@+id/iv_file_icon"
-            android:layout_width="15dp"
-            android:layout_height="15dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:layout_gravity="center"
-            android:src="@drawable/ic_kosh_folder" />
+            android:src="@drawable/ic_fl_folder" />
     </FrameLayout>
 
     <TextView
         android:id="@+id/tv_file_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:ellipsize="end"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="@font/exo2_medium"
         android:maxLines="1"
         android:textColor="@color/text_primary"
-        android:textSize="13.5sp" />
+        android:textSize="14.5sp" />
 
     <TextView
         android:id="@+id/tv_file_meta"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
+        android:fontFamily="@font/exo2_regular"
         android:fontFeatureSettings="tnum"
-        android:textColor="@color/text_tertiary"
-        android:textSize="11.5sp" />
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
 
     <ImageView
         android:id="@+id/btn_file_more"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_marginStart="4dp"
         android:background="@drawable/bg_circle_ripple"
-        android:padding="7dp"
-        android:src="@drawable/ic_kosh_dots_v"
-        android:tint="@color/text_tertiary" />
+        android:padding="8dp"
+        android:src="@drawable/ic_fl_more"
+        android:tint="@color/text_secondary" />
 </LinearLayout>

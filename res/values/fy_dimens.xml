@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Filey v7.0.0 Unified Expressive Design Tokens -->
+    <dimen name="fy_screen_pad_h">14dp</dimen>
+    <dimen name="fy_topbar_height">56dp</dimen>
+    <dimen name="fy_topbar_btn">40dp</dimen>
+    <dimen name="fy_topbar_icon">19dp</dimen>
+    <dimen name="fy_topbar_title">20sp</dimen>
+    <dimen name="fy_topbar_sub">12sp</dimen>
+
+    <dimen name="fy_home_bar_height">44dp</dimen>
+    <dimen name="fy_card_radius_xl">32dp</dimen>
+    <dimen name="fy_card_radius_lg">26dp</dimen>
+    <dimen name="fy_card_radius_md">20dp</dimen>
+    <dimen name="fy_card_radius_sm">14dp</dimen>
+    <dimen name="fy_sheet_radius">28dp</dimen>
+
+    <dimen name="fy_row_height">54dp</dimen>
+    <dimen name="fy_row_badge">38dp</dimen>
+    <dimen name="fy_row_icon">20dp</dimen>
+    <dimen name="fy_row_title">14sp</dimen>
+    <dimen name="fy_row_meta">11.5sp</dimen>
+
+    <dimen name="fy_chip_height">34dp</dimen>
+    <dimen name="fy_pill_btn_height">42dp</dimen>
+    <dimen name="fy_fab_size">54dp</dimen>
+    <dimen name="fy_dock_height">56dp</dimen>
+</resources>

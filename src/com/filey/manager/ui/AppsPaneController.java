@@ -134,11 +134,11 @@ public class AppsPaneController {
     private final View toolbarNormal, toolbarSelection, hsvChips, cardUsageBanner;
     private final TextView btnUsageAllow;
     private boolean lastUsageGranted = false;
+    private boolean dataLoaded = false;
     private boolean hasLoadedOnce = false;
     private final TextView tvAppsCount, tvEmpty, tvSelCount;
     private final LinearLayout tabsContainer, chipsContainer;
     private final ListView lvApps;
-    private final CategoryFastScroller fastScroller;
 
     private final List<AppEntry> allEntries = new ArrayList<>();
     private final Set<String> selectedKeys = new HashSet<>();
@@ -149,6 +149,9 @@ public class AppsPaneController {
         this.activity = activity;
         this.onBack = onBack;
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_apps_manager, parent, false);
+        this.rootView.setFitsSystemWindows(false);
+        this.rootView.setPadding(0, 0, 0, 0);
+        AccentPalette.applyToTree(rootView);
 
         toolbarNormal = rootView.findViewById(R.id.apps_toolbar_normal);
         toolbarSelection = rootView.findViewById(R.id.apps_toolbar_selection);
@@ -158,10 +161,8 @@ public class AppsPaneController {
         cardUsageBanner = rootView.findViewById(R.id.card_apps_usage_banner);
         btnUsageAllow = rootView.findViewById(R.id.btn_apps_usage_allow);
         lastUsageGranted = StorageEngine.hasUsageStatsPermission(activity);
+        styleUsageBanner();
         if (btnUsageAllow != null) {
-            int ac = AccentPalette.getAccentColor(activity);
-            ThemeHelper.tintAccentPill(btnUsageAllow, ac, activity);
-            btnUsageAllow.setTextColor(ac);
             ThemeHelper.applyPressScale(btnUsageAllow);
             btnUsageAllow.setOnClickListener(v -> promptUsageAccessUnlock());
         }
@@ -186,21 +187,31 @@ public class AppsPaneController {
         tvEmpty = rootView.findViewById(R.id.tv_apps_empty);
         tabsContainer = rootView.findViewById(R.id.apps_tabs_container);
         lvApps = rootView.findViewById(R.id.lv_installed_apps);
-        fastScroller = rootView.findViewById(R.id.apps_fast_scroller);
+
+        // Unified scrollable header: Tabs -> Biggest 3-card row -> Filter chips -> Usage banner
+        LinearLayout scrollHeader = new LinearLayout(activity);
+        scrollHeader.setOrientation(LinearLayout.VERTICAL);
+        scrollHeader.setLayoutParams(new android.widget.AbsListView.LayoutParams(
+                android.widget.AbsListView.LayoutParams.MATCH_PARENT,
+                android.widget.AbsListView.LayoutParams.WRAP_CONTENT));
+        int[] headerIds = {
+                R.id.hsv_apps_tabs, R.id.apps_biggest_section,
+                R.id.hsv_apps_chips, R.id.card_apps_usage_banner
+        };
+        for (int hid : headerIds) {
+            View hv = rootView.findViewById(hid);
+            if (hv != null && hv.getParent() instanceof ViewGroup) {
+                ((ViewGroup) hv.getParent()).removeView(hv);
+                scrollHeader.addView(hv);
+            }
+        }
+        lvApps.addHeaderView(scrollHeader, null, false);
 
         adapter = new AppsAdapter();
         lvApps.setAdapter(adapter);
-        if (fastScroller != null) {
-            fastScroller.attach(lvApps, pos -> {
-                AppEntry e = adapter.getItemSafe(pos);
-                if (e == null || e.label == null || e.label.isEmpty()) return "";
-                char c = Character.toUpperCase(e.label.charAt(0));
-                return Character.isLetter(c) ? String.valueOf(c) : "#";
-            });
-        }
 
         lvApps.setOnItemClickListener((p, v, pos, id) -> {
-            AppEntry entry = adapter.getItemSafe(pos);
+            AppEntry entry = adapter.getItemSafe(pos - lvApps.getHeaderViewsCount());
             if (entry == null) return;
             if (!selectedKeys.isEmpty()) {
                 toggleSelection(entry);
@@ -209,13 +220,12 @@ public class AppsPaneController {
             }
         });
         lvApps.setOnItemLongClickListener((p, v, pos, id) -> {
-            AppEntry entry = adapter.getItemSafe(pos);
+            AppEntry entry = adapter.getItemSafe(pos - lvApps.getHeaderViewsCount());
             if (entry != null) toggleSelection(entry);
             return true;
         });
 
         renderTabs();
-        renderFilterChips();
     }
 
     public View getView() {
@@ -231,7 +241,6 @@ public class AppsPaneController {
         activeFilter = FILTER_NONE;
         boolean nowGranted = StorageEngine.hasUsageStatsPermission(activity);
         updateUsageBanner();
-        if (fastScroller != null) fastScroller.refreshThemeColors();
         renderTabs();
         renderFilterChips();
         if (!hasLoadedOnce || nowGranted != lastUsageGranted) {
@@ -246,13 +255,16 @@ public class AppsPaneController {
 
     public void onHostResume() {
         boolean nowGranted = StorageEngine.hasUsageStatsPermission(activity);
-        updateUsageBanner();
         if (nowGranted != lastUsageGranted) {
             lastUsageGranted = nowGranted;
             StorageEngine.invalidateStatsCache(activity);
+            if (onDataMutated != null) onDataMutated.run();
+            if (tvAppsCount != null) tvAppsCount.setText("Updating app sizes...");
+            updateUsageBanner();
             loadApps();
+        } else {
+            updateUsageBanner();
         }
-        if (fastScroller != null) fastScroller.refreshThemeColors();
     }
 
     public void onHide() {
@@ -272,26 +284,76 @@ public class AppsPaneController {
         io.shutdownNow();
     }
 
+    private void styleUsageBanner() {
+        int ac = AccentPalette.getAccentColor(activity);
+        int onAc = AccentPalette.getOnAccentColor(activity);
+        boolean dark = ThemeHelper.isNightActive(activity);
+        if (cardUsageBanner != null) {
+            GradientDrawable cardBg = new GradientDrawable();
+            cardBg.setShape(GradientDrawable.RECTANGLE);
+            cardBg.setCornerRadius(ThemeHelper.dp(activity, 22f));
+            cardBg.setColor(activity.getColor(R.color.fy_card));
+            cardBg.setStroke(ThemeHelper.dp(activity, 1f), ThemeHelper.withAlpha(ac, dark ? 44 : 36));
+            cardUsageBanner.setBackground(cardBg);
+        }
+        ImageView ivIco = rootView.findViewById(R.id.iv_apps_usage_ico);
+        if (ivIco != null) {
+            GradientDrawable icoBg = new GradientDrawable();
+            icoBg.setShape(GradientDrawable.OVAL);
+            icoBg.setColor(dark ? ThemeHelper.withAlpha(ac, 36) : AccentPalette.getSoftBg(activity));
+            ivIco.setBackground(icoBg);
+            ivIco.setColorFilter(ac);
+        }
+        if (btnUsageAllow != null) {
+            GradientDrawable pill = new GradientDrawable();
+            pill.setShape(GradientDrawable.RECTANGLE);
+            pill.setCornerRadius(ThemeHelper.dp(activity, 19f));
+            pill.setColor(ac);
+            android.graphics.drawable.RippleDrawable ripple = new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ThemeHelper.withAlpha(onAc, 48)), pill, null);
+            btnUsageAllow.setBackground(ripple);
+            btnUsageAllow.setTextColor(onAc);
+            android.graphics.drawable.Drawable shield = activity.getDrawable(R.drawable.ic_fl_shield);
+            if (shield != null) {
+                shield = shield.mutate();
+                int sz = ThemeHelper.dp(activity, 16f);
+                shield.setBounds(0, 0, sz, sz);
+                shield.setTint(onAc);
+                btnUsageAllow.setCompoundDrawablesRelative(shield, null, null, null);
+            }
+            btnUsageAllow.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(onAc));
+        }
+    }
+
     private void updateUsageBanner() {
         if (cardUsageBanner == null) return;
-        boolean show = !StorageEngine.hasUsageStatsPermission(activity) && !TAB_APKS.equals(selectedTab);
-        cardUsageBanner.setVisibility(show ? View.VISIBLE : View.GONE);
+        boolean show = dataLoaded && !StorageEngine.hasUsageStatsPermission(activity) && !TAB_APKS.equals(selectedTab);
+        int targetVis = show ? View.VISIBLE : View.GONE;
+        if (show) {
+            styleUsageBanner();
+            cardUsageBanner.setAlpha(1f);
+            cardUsageBanner.setTranslationY(0f);
+        }
+        if (cardUsageBanner.getVisibility() != targetVis) {
+            cardUsageBanner.setVisibility(targetVis);
+        }
     }
 
     private void promptUsageAccessUnlock() {
         if (Build.VERSION.SDK_INT >= 33) {
             KoshDialog.confirm(
                     activity,
-                    R.drawable.ic_kosh_info,
+                    R.drawable.ic_fl_info,
                     false,
                     "Enable exact app sizes",
-                    "On Android 13+, sideloaded apps need Restricted Settings unlocked once:\n\n"
-                            + "1. Tap 'App Info' \u2192 tap \u22EE (top-right) \u2192 Allow restricted settings\n"
-                            + "2. Tap 'Usage Access' \u2192 turn Filey ON",
-                    "App Info",
-                    () -> openSystemAppInfo(activity.getPackageName()),
+                    "On Android 13+, follow these quick steps:\n\n"
+                            + "1. Tap 'Usage Access' \u2192 tap Filey (if Android shows 'Restricted setting', tap OK & come back)\n"
+                            + "2. Tap 'App Info' \u2192 tap \u22EE (top-right) \u2192 Allow restricted settings\n"
+                            + "3. Open 'Usage Access' again \u2192 turn Filey ON",
                     "Usage Access",
-                    this::openUsageAccessSettings
+                    this::openUsageAccessSettings,
+                    "App Info",
+                    () -> openSystemAppInfo(activity.getPackageName())
             );
         } else {
             openUsageAccessSettings();
@@ -366,50 +428,34 @@ public class AppsPaneController {
     private void renderTabs() {
         if (tabsContainer == null) return;
         tabsContainer.removeAllViews();
-        int accent = AccentPalette.getAccentColor(activity);
-        int secondary = activity.getColor(R.color.text_secondary);
-        int padH = ThemeHelper.dp(activity, 14);
-        int indH = ThemeHelper.dp(activity, 3);
-        int indMarginH = ThemeHelper.dp(activity, 10);
+        int activeBg = AccentPalette.getAccentColor(activity);
+        int activeFg = ThemeHelper.contrastColorFor(activeBg);
+        int normalFg = activity.getColor(R.color.text_primary);
+        int r22 = ThemeHelper.dp(activity, 22f);
+        int gap = ThemeHelper.dp(activity, 4f);
+        Typeface bold = Typeface.create(activity.getResources().getFont(R.font.exo2), Typeface.BOLD);
 
-        for (final String tabName : TABS) {
+        for (int i = 0; i < TABS.length; i++) {
+            final String tabName = TABS[i];
             final boolean active = tabName.equals(selectedTab);
 
-            LinearLayout tabCol = new LinearLayout(activity);
-            tabCol.setOrientation(LinearLayout.VERTICAL);
-            tabCol.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
-            tabCol.setLayoutParams(new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.MATCH_PARENT));
-
-            TextView tv = new TextView(activity);
-            tv.setText(tabName);
-            tv.setTextSize(13.5f);
-            tv.setMaxLines(1);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(padH, 0, padH, 0);
-            tv.setTextColor(active ? accent : secondary);
-            tv.setTypeface(active ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.SANS_SERIF);
-            tabCol.addView(tv, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 1f));
-
-            View indicator = new View(activity);
-            LinearLayout.LayoutParams indLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, indH);
-            indLp.leftMargin = indMarginH;
-            indLp.rightMargin = indMarginH;
+            TextView pill = new TextView(activity);
+            pill.setText(tabName);
+            pill.setTextSize(13f);
+            pill.setMaxLines(1);
+            pill.setGravity(Gravity.CENTER);
+            pill.setTypeface(bold);
+            pill.setTextColor(active ? activeFg : normalFg);
             if (active) {
-                GradientDrawable gd = new GradientDrawable();
-                gd.setShape(GradientDrawable.RECTANGLE);
-                gd.setCornerRadii(new float[]{indH, indH, indH, indH, 0f, 0f, 0f, 0f});
-                gd.setColor(accent);
-                indicator.setBackground(gd);
+                pill.setBackground(ThemeHelper.rippleRounded(activity, activeBg, 22f));
             } else {
-                indicator.setBackgroundColor(Color.TRANSPARENT);
+                pill.setBackgroundColor(Color.TRANSPARENT);
             }
-            tabCol.addView(indicator, indLp);
-
-            tabCol.setOnClickListener(v -> {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            if (i > 0) lp.setMarginStart(gap);
+            pill.setLayoutParams(lp);
+            ThemeHelper.applyPressScale(pill);
+            pill.setOnClickListener(v -> {
                 if (tabName.equals(selectedTab)) return;
                 selectedTab = tabName;
                 activeFilter = FILTER_NONE;
@@ -419,20 +465,99 @@ public class AppsPaneController {
                 updateUsageBanner();
                 applyTabFilter(true);
             });
-            tabsContainer.addView(tabCol);
+            tabsContainer.addView(pill);
         }
+    }
+
+    private void renderBiggestAppsRow(List<AppEntry> filtered) {
+        LinearLayout section = rootView.findViewById(R.id.apps_biggest_section);
+        if (section == null) return;
+        section.removeAllViews();
+        if (filtered == null || filtered.isEmpty()) {
+            section.setVisibility(View.GONE);
+            return;
+        }
+        List<AppEntry> bySize = new ArrayList<>(filtered);
+        java.util.Collections.sort(bySize, (a, b) -> Long.compare(b.apkSize, a.apkSize));
+        int count = Math.min(3, bySize.size());
+        if (count == 0) {
+            section.setVisibility(View.GONE);
+            return;
+        }
+        section.setVisibility(View.VISIBLE);
+        Typeface bold = Typeface.create(activity.getResources().getFont(R.font.exo2), Typeface.BOLD);
+
+        TextView hdr = new TextView(activity);
+        hdr.setText("Biggest");
+        hdr.setTextSize(18f);
+        hdr.setTypeface(bold);
+        hdr.setTextColor(activity.getColor(R.color.text_primary));
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setPadding(ThemeHelper.dp(activity, 4f), 0, 0, 0);
+        section.addView(hdr, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 40f)));
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        int gap = ThemeHelper.dp(activity, 8f);
+        for (int i = 0; i < count; i++) {
+            final AppEntry app = bySize.get(i);
+            LinearLayout card = new LinearLayout(activity);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setBackgroundResource(R.drawable.bg_fy_card_30);
+            card.setPadding(ThemeHelper.dp(activity, 6f), ThemeHelper.dp(activity, 14f),
+                    ThemeHelper.dp(activity, 6f), ThemeHelper.dp(activity, 10f));
+            ThemeHelper.applyPressScale(card);
+            card.setOnClickListener(v -> showAppOptions(app));
+
+            ImageView iv = new ImageView(activity);
+            int isz = ThemeHelper.dp(activity, 52f);
+            if (app.icon != null) iv.setImageDrawable(app.icon);
+            else iv.setImageResource(R.drawable.ic_fl_apk);
+            card.addView(iv, new LinearLayout.LayoutParams(isz, isz));
+
+            TextView tvName = new TextView(activity);
+            tvName.setText(app.label);
+            tvName.setTextSize(12f);
+            tvName.setTypeface(bold);
+            tvName.setTextColor(activity.getColor(R.color.text_primary));
+            tvName.setSingleLine(true);
+            tvName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tvName.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            nlp.topMargin = ThemeHelper.dp(activity, 5f);
+            card.addView(tvName, nlp);
+
+            TextView tvSz = new TextView(activity);
+            tvSz.setText(FormatUtils.formatSize(app.apkSize));
+            tvSz.setTextSize(15f);
+            tvSz.setTypeface(bold);
+            tvSz.setTextColor(AccentPalette.getAccentColor(activity));
+            tvSz.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = ThemeHelper.dp(activity, 2f);
+            card.addView(tvSz, slp);
+
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) clp.setMarginStart(gap);
+            row.addView(card, clp);
+        }
+        section.addView(row);
     }
 
     private void renderFilterChips() {
         if (chipsContainer == null || hsvChips == null) return;
-        boolean showChips = !TAB_APKS.equals(selectedTab);
+        boolean showChips = !TAB_APKS.equals(selectedTab) && !allEntries.isEmpty();
         hsvChips.setVisibility(showChips ? View.VISIBLE : View.GONE);
         if (!showChips) return;
 
         chipsContainer.removeAllViews();
-        addFilterChip(FILTER_LARGE, "MB+", 0xFFD99B26, "Large apps");
-        addFilterChip(FILTER_UNUSED, "Z", 0xFF4F86C6, "Unused apps");
-        addFilterChip(FILTER_GAMES, "G", 0xFF8E63CE, "Games");
+        addFilterChip(FILTER_LARGE, "MB+", activity.getColor(R.color.fy_badge_amber_fg), "Large apps");
+        addFilterChip(FILTER_UNUSED, "Z", activity.getColor(R.color.fy_badge_blue_fg), "Unused apps");
+        addFilterChip(FILTER_GAMES, "G", activity.getColor(R.color.fy_badge_purple_fg), "Games");
     }
 
     private void addFilterChip(final int filterId, String badgeText, int badgeColor, String label) {
@@ -445,16 +570,12 @@ public class AppsPaneController {
         chip.setPadding(ThemeHelper.dp(activity, 10), ThemeHelper.dp(activity, 6),
                 ThemeHelper.dp(activity, 13), ThemeHelper.dp(activity, 6));
 
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(ThemeHelper.dp(activity, 18));
         if (active) {
-            bg.setColor(ThemeHelper.withAlpha(accent, 42));
-            bg.setStroke(ThemeHelper.dp(activity, 1), accent);
+            int activeChipBg = AccentPalette.getSoftBg(activity);
+            chip.setBackground(ThemeHelper.rippleRoundedStroke(activity, activeChipBg, accent, 1f, 11f));
         } else {
-            bg.setColor(activity.getColor(R.color.bg_card));
-            bg.setStroke(ThemeHelper.dp(activity, 1), activity.getColor(R.color.surface_rim));
+            chip.setBackground(ThemeHelper.rippleRoundedStroke(activity, activity.getColor(R.color.bg_card), activity.getColor(R.color.surface_rim), 1f, 11f));
         }
-        chip.setBackground(bg);
 
         TextView badge = new TextView(activity);
         badge.setText(badgeText);
@@ -473,7 +594,7 @@ public class AppsPaneController {
         tv.setText(label);
         tv.setTextSize(12.5f);
         tv.setTypeface(active ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.SANS_SERIF);
-        tv.setTextColor(active ? accent : activity.getColor(R.color.text_primary));
+        tv.setTextColor(active ? ThemeHelper.contrastColorFor(AccentPalette.getSoftBg(activity)) : activity.getColor(R.color.text_primary));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tlp.leftMargin = ThemeHelper.dp(activity, 7);
@@ -559,9 +680,12 @@ public class AppsPaneController {
 
             main.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
+                dataLoaded = true;
                 allEntries.clear();
                 allEntries.addAll(loaded);
+                updateUsageBanner();
                 applyTabFilter(false);
+                if (hasUsage && onDataMutated != null) onDataMutated.run();
             });
         });
     }
@@ -608,6 +732,8 @@ public class AppsPaneController {
         if (tvAppsCount != null) {
             String unit = TAB_APKS.equals(selectedTab) ? " APKs" : " apps";
             tvAppsCount.setText(filtered.size() + unit + " \u00B7 " + FormatUtils.formatSize(totalBytes));
+        renderFilterChips();
+        renderBiggestAppsRow(filtered);
         }
         if (tvEmpty != null) {
             tvEmpty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
@@ -624,22 +750,22 @@ public class AppsPaneController {
         }
         int accent = AccentPalette.getAccentColor(activity);
         int neutral = activity.getColor(R.color.text_secondary);
-        int dangerColor = activity.getColor(R.color.kosh_brick);
+        int dangerColor = AccentPalette.getAccentColor(activity);
 
         List<FileActionMenuHelper.SheetAction> primary = new ArrayList<>();
-        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_kosh_check, "Select", accent, false,
+        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_check, "Select", accent, false,
                 () -> toggleSelection(app)));
-        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_kosh_share, "Share", neutral, false,
+        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_share, "Share", neutral, false,
                 () -> FileOps.shareFiles(activity, Collections.singletonList(app.apkPath))));
-        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_kosh_archive, "Compress", neutral, false,
+        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_zip, "Compress", neutral, false,
                 () -> compressApk(app)));
-        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_kosh_info, "App info", neutral, false,
+        primary.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_info, "App info", neutral, false,
                 () -> openSystemAppInfo(app.packageName)));
 
         List<FileActionMenuHelper.SheetAction> danger = null;
         if (!app.isSystem) {
             danger = new ArrayList<>();
-            danger.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_kosh_trash, "Uninstall", dangerColor, true, () -> {
+            danger.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_trash, "Uninstall", dangerColor, true, () -> {
                 Intent i = new Intent(Intent.ACTION_DELETE);
                 i.setData(Uri.parse("package:" + app.packageName));
                 activity.startActivity(i);
@@ -648,7 +774,7 @@ public class AppsPaneController {
         }
 
         FileActionMenuHelper.showCustomTwoColumnMenu(
-                activity, app.icon, R.drawable.ic_kosh_apps, accent,
+                activity, app.icon, R.drawable.ic_fl_apps, accent,
                 app.label, "v" + app.version + " \u00B7 " + FormatUtils.formatSize(app.apkSize),
                 primary, danger);
     }
@@ -677,7 +803,7 @@ public class AppsPaneController {
 
         TextView tv = new TextView(activity);
         tv.setText(label);
-        tv.setTextColor(tint == activity.getColor(R.color.kosh_brick) ? tint : activity.getColor(R.color.text_primary));
+        tv.setTextColor(tint == AccentPalette.getAccentColor(activity) ? tint : activity.getColor(R.color.text_primary));
         tv.setTextSize(14f);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ThemeHelper.dp(activity, 14);
@@ -727,6 +853,11 @@ public class AppsPaneController {
         final TextView tvMeta;
         final GradientDrawable checkBg;
         final GradientDrawable apkBadgeBg;
+        final View vRowDivider;
+        final GradientDrawable rowCardBg;
+        final GradientDrawable rowRippleMask;
+        final android.graphics.drawable.RippleDrawable rowRippleBg;
+        int lastCornerMask = -1;
         AppEntry boundApp;
         int lastIconMode = 0;
         int lastCheckState = -1;
@@ -747,8 +878,8 @@ public class AppsPaneController {
                 this.thumb.setOutlineProvider(thumbOutline);
             }
             if (this.ivStar != null) {
-                this.ivStar.setImageResource(R.drawable.ic_kosh_storage);
-                this.ivStar.setColorFilter(0xFFD99B26);
+                this.ivStar.setImageResource(R.drawable.ic_fl_phone);
+                this.ivStar.setColorFilter(this.ivStar.getContext().getColor(R.color.fy_star_gold));
             }
 
             this.checkBg = new GradientDrawable();
@@ -757,6 +888,15 @@ public class AppsPaneController {
                 this.ivCheck.setBackground(this.checkBg);
             }
 
+            this.vRowDivider = cv.findViewById(R.id.v_row_divider);
+            this.rowCardBg = new GradientDrawable();
+            this.rowCardBg.setShape(GradientDrawable.RECTANGLE);
+            this.rowRippleMask = new GradientDrawable();
+            this.rowRippleMask.setShape(GradientDrawable.RECTANGLE);
+            this.rowRippleMask.setColor(0xFFFFFFFF);
+            this.rowRippleBg = new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(cv.getContext().getColor(R.color.bg_card_ripple)),
+                    this.rowCardBg, this.rowRippleMask);
             this.apkBadgeBg = new GradientDrawable();
             this.apkBadgeBg.setShape(GradientDrawable.RECTANGLE);
             this.apkBadgeBg.setCornerRadius(dp12);
@@ -832,20 +972,45 @@ public class AppsPaneController {
                         h.ivCheck.setVisibility(View.VISIBLE);
                         if (targetCheckState == 2) {
                             h.checkBg.setColor(cachedAccent);
-                            h.checkBg.setStroke(dp1_5, Color.WHITE);
-                            h.ivCheck.setImageResource(R.drawable.ic_kosh_check);
-                            h.ivCheck.setColorFilter(Color.WHITE);
+                            h.checkBg.setStroke(dp1_5, ThemeHelper.withAlpha(cachedAccent, 95));
+                            h.ivCheck.setImageResource(R.drawable.ic_fl_check);
+                            h.ivCheck.setColorFilter(ThemeHelper.contrastColorFor(cachedAccent));
+                            ThemeHelper.popInCheck(h.ivCheck);
                         } else {
-                            h.checkBg.setColor(Color.TRANSPARENT);
-                            h.checkBg.setStroke(dp1_5, tertiaryColor);
+                            boolean dark = ThemeHelper.isNightActive(h.ivCheck.getContext());
+                            h.checkBg.setColor(activity.getColor(R.color.fy_ring_overlay));
+                            h.checkBg.setStroke(dp1_5, ThemeHelper.withAlpha(tertiaryColor, 195));
                             h.ivCheck.setImageDrawable(null);
                         }
                     }
                 }
             }
 
+            boolean isFirstApp = (pos == 0);
+            boolean isLastApp = (pos == getCount() - 1);
+            int cMask = (isFirstApp ? 1 : 0) | (isLastApp ? 2 : 0) | (isSelected ? 4 : 0);
+            if (h.lastCornerMask != cMask || h.lastAccent != cachedAccent) {
+                h.lastCornerMask = cMask;
+                float dp28 = ThemeHelper.dp(activity, 28f);
+                float topR = isFirstApp ? dp28 : 0f;
+                float botR = isLastApp ? dp28 : 0f;
+                float[] rad = new float[]{topR, topR, topR, topR, botR, botR, botR, botR};
+                h.rowCardBg.setCornerRadii(rad);
+                h.rowRippleMask.setCornerRadii(rad);
+                boolean darkM = ThemeHelper.isNightActive(activity);
+                int cardCol = activity.getColor(R.color.fy_card);
+                int selCol = ThemeHelper.withAlpha(cachedAccent, darkM ? 38 : 26);
+                h.rowCardBg.setColor(isSelected ? selCol : cardCol);
+                h.rowCardBg.setStroke(0, 0);
+                cv.setBackground(h.rowRippleBg);
+            }
+            if (h.vRowDivider != null) {
+                int dVis = isLastApp ? View.GONE : View.VISIBLE;
+                if (h.vRowDivider.getVisibility() != dVis) h.vRowDivider.setVisibility(dVis);
+            }
+
             if (h.ivStar != null) {
-                int starVis = (!hasSel && app.isLarge(lastUsageGranted)) ? View.VISIBLE : View.GONE;
+                int starVis = View.GONE;
                 if (h.ivStar.getVisibility() != starVis) h.ivStar.setVisibility(starVis);
             }
 
@@ -854,7 +1019,7 @@ public class AppsPaneController {
                     h.lastIconMode = 1;
                     if (h.badge != null) h.badge.setBackground(h.apkBadgeBg);
                     if (h.icon != null) {
-                        h.icon.setImageResource(R.drawable.ic_kosh_apps);
+                        h.icon.setImageResource(R.drawable.ic_fl_apps);
                         h.icon.setColorFilter(brassColor);
                     }
                 }

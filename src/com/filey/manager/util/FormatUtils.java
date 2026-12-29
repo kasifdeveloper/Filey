@@ -82,18 +82,18 @@ public final class FormatUtils {
     }
 
     public static int iconForMime(boolean isDir, String mime, String name) {
-        if (isDir) return R.drawable.ic_kosh_folder;
+        if (isDir) return R.drawable.ic_fl_folder;
         String m = mime == null ? "" : mime.toLowerCase(Locale.US);
         String n = name == null ? "" : name.toLowerCase(Locale.US);
-        if (m.startsWith("image/")) return R.drawable.ic_kosh_image;
-        if (m.startsWith("video/")) return R.drawable.ic_kosh_film;
-        if (m.startsWith("audio/")) return R.drawable.ic_kosh_music;
-        if (n.endsWith(".apk")) return R.drawable.ic_kosh_apk;
-        if (n.endsWith(".zip") || n.endsWith(".rar") || n.endsWith(".7z") || n.endsWith(".tar")) return R.drawable.ic_kosh_archive;
+        if (m.startsWith("image/")) return R.drawable.ic_fl_image;
+        if (m.startsWith("video/")) return R.drawable.ic_fl_video;
+        if (m.startsWith("audio/")) return R.drawable.ic_fl_music;
+        if (n.endsWith(".apk")) return R.drawable.ic_fl_apk;
+        if (n.endsWith(".zip") || n.endsWith(".rar") || n.endsWith(".7z") || n.endsWith(".tar")) return R.drawable.ic_fl_zip;
         if (m.contains("pdf") || m.startsWith("text/") || n.endsWith(".doc") || n.endsWith(".docx") || n.endsWith(".xls") || n.endsWith(".ppt")) {
-            return R.drawable.ic_kosh_file;
+            return R.drawable.ic_fl_doc;
         }
-        return R.drawable.ic_kosh_file;
+        return R.drawable.ic_fl_doc;
     }
 
     public static int tintForMime(boolean isDir, String mime, String name) {

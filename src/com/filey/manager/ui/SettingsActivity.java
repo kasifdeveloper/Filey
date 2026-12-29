@@ -70,10 +70,7 @@ public class SettingsActivity extends BaseFileyActivity {
                     : "Thumbnail cache cleared";
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
         });
-        rowAbout.setOnClickListener(v ->
-                KoshDialog.info(this, R.drawable.ic_kosh_info, "Filey",
-                        "Version 4.18.4",
-                        "Close"));
+        rowAbout.setOnClickListener(v -> SettingsPaneController.showAboutDialog(this));
     }
 
     @Override
@@ -96,11 +93,16 @@ public class SettingsActivity extends BaseFileyActivity {
         ThemeHelper.tintBadge(findViewById(R.id.badge_set_theme), findViewById(R.id.iv_set_theme), accent, this);
         ThemeHelper.tintBadge(findViewById(R.id.badge_set_accent), findViewById(R.id.iv_set_accent), accent, this);
         ThemeHelper.tintBadge(findViewById(R.id.badge_set_view), findViewById(R.id.iv_set_view), getColor(R.color.cat_documents), this);
-        ThemeHelper.tintBadge(findViewById(R.id.badge_set_hidden), findViewById(R.id.iv_set_hidden), getColor(R.color.cat_apps), this);
+        ThemeHelper.tintBadge(findViewById(R.id.badge_set_hidden), findViewById(R.id.iv_set_hidden), accent, this);
         ThemeHelper.tintBadge(findViewById(R.id.badge_set_vault), findViewById(R.id.iv_set_vault), accent, this);
         ThemeHelper.tintBadge(findViewById(R.id.badge_set_trash), findViewById(R.id.iv_set_trash), getColor(R.color.cat_images), this);
         ThemeHelper.tintBadge(findViewById(R.id.badge_set_cache), findViewById(R.id.iv_set_cache), getColor(R.color.cat_videos), this);
         ThemeHelper.tintBadge(findViewById(R.id.badge_set_about), findViewById(R.id.iv_set_about), accent, this);
+
+        TextView tvAboutVal = findViewById(R.id.tv_set_about_val);
+        if (tvAboutVal != null) {
+            tvAboutVal.setText("v" + SettingsPaneController.getAppVersionName(this));
+        }
 
         int vm = AppPrefs.getDefaultViewMode(this);
         tvViewVal.setText(vm == AppPrefs.VIEW_GRID ? "Grid" : vm == AppPrefs.VIEW_COMPACT ? "Columns" : "List");
@@ -116,7 +118,7 @@ public class SettingsActivity extends BaseFileyActivity {
     private void showDefaultViewPicker() {
         String[] labels = {"List", "Grid"};
         int[] modes = {AppPrefs.VIEW_LIST, AppPrefs.VIEW_GRID};
-        KoshDialog.choices(this, R.drawable.ic_kosh_grid, "Default view", labels, null, which -> {
+        KoshDialog.choices(this, R.drawable.ic_lu_layout_grid, "Default view", labels, null, which -> {
             AppPrefs.setDefaultViewMode(this, modes[which]);
             refreshValues();
         });

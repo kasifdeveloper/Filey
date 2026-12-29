@@ -4,15 +4,41 @@
     android:height="96dp"
     android:viewportWidth="96"
     android:viewportHeight="96">
-    <!-- Minimalist frameless architectural folder mark for Dark/Warm Charcoal/OLED -->
+
+    <!-- Back Pine-Teal Folder Shell -->
     <path
-        android:fillColor="#C7A97B"
-        android:pathData="M14,24c0,-3.3 2.7,-6 6,-6h20l8,8h28c3.3,0 6,2.7 6,6v38c0,3.3 -2.7,6 -6,6H20c-3.3,0 -6,-2.7 -6,-6V24z" />
+        android:fillColor="#FF00504E"
+        android:pathData="M14,26C14,22.13 17.13,19 21,19H37.2C39.36,19 41.4,19.99 42.73,21.7L46.6,26.6H75C78.87,26.6 82,29.73 82,33.6V70C82,73.87 78.87,77 75,77H21C17.13,77 14,73.87 14,70V26Z" />
+
+    <!-- Elevated Mint-Porcelain Document Sheet -->
     <path
-        android:fillColor="#0B0B0D"
-        android:pathData="M24,42h48v4H24z" />
+        android:fillColor="#FFEAFFFD"
+        android:pathData="M21.5,34C21.5,31.24 23.74,29 26.5,29H69.5C72.26,29 74.5,31.24 74.5,34V50H21.5V34Z" />
+
+    <!-- Document Header Bar -->
     <path
-        android:fillColor="#0B0B0D"
-        android:fillAlpha="0.22"
-        android:pathData="M14,34h68v4H14z" />
+        android:fillColor="#FF9DF1EC"
+        android:pathData="M29,34.2H49C49.83,34.2 50.5,34.87 50.5,35.7C50.5,36.53 49.83,37.2 49,37.2H29C28.17,37.2 27.5,36.53 27.5,35.7C27.5,34.87 28.17,34.2 29,34.2Z" />
+
+    <!-- Front Luminous Teal Pocket -->
+    <path
+        android:fillColor="#FF81D5D0"
+        android:pathData="M14,44.8C14,40.93 17.13,37.8 21,37.8H75C78.87,37.8 82,40.93 82,44.8V70C82,73.87 78.87,77 75,77H21C17.13,77 14,73.87 14,70V44.8Z" />
+
+    <!-- Specular Top Highlight -->
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="#FFEAFFFD"
+        android:pathData="M21,37.8H75C77.5,37.8 79.7,39.1 80.95,41.1C79.7,40.05 78.1,39.4 76.2,39.4H19.8C17.9,39.4 16.3,40.05 15.05,41.1C16.3,39.1 18.5,37.8 21,37.8Z" />
+
+    <!-- Geometric 'F' Emblem -->
+    <path
+        android:fillColor="#FF003735"
+        android:pathData="M28,48.5C28,47.4 28.9,46.5 30,46.5H47.5C48.6,46.5 49.5,47.4 49.5,48.5C49.5,49.6 48.6,50.5 47.5,50.5H32.5V55.5H43.2C44.3,55.5 45.2,56.4 45.2,57.5C45.2,58.6 44.3,59.5 43.2,59.5H32.5V66.5C32.5,67.6 31.6,68.5 30.5,68.5H30C28.9,68.5 28,67.6 28,66.5V48.5Z" />
+
+    <!-- Precision Dot -->
+    <path
+        android:fillAlpha="0.32"
+        android:fillColor="#FF003735"
+        android:pathData="M66.2,57.5A4,4 0 1,1 58.2,57.5A4,4 0 1,1 66.2,57.5Z" />
 </vector>

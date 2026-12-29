@@ -1,5 +1,6 @@
 package com.filey.manager.ui;
 
+import com.filey.manager.util.FileyThemeEngine;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -95,7 +96,7 @@ public class PdfOverlayController {
             0x7AFF8A65  // Coral Peach
     };
 
-    private static final long BOOK_FLIP_DURATION_MS = 380L;
+    private static final long BOOK_FLIP_DURATION_MS = 205L;
     private static final long HORIZ_PILL_HIDE_MS = 1600L;
 
     private final Activity activity;
@@ -191,12 +192,21 @@ public class PdfOverlayController {
         this.activity = activity;
         this.onClose = onClose;
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_pdf_viewer, parent, false);
+        AccentPalette.applyToTree(this.rootView);
         this.rootView.setClickable(true);
 
         topContainer = rootView.findViewById(R.id.pdf_top_container);
         ThemeHelper.applyOverlayBarInsets(topContainer, null);
         verticalZoomHost = rootView.findViewById(R.id.pdf_vertical_zoom_host);
         verticalList = rootView.findViewById(R.id.pdf_vertical_list);
+        if (topContainer != null) {
+            topContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
+                int h = b - t;
+                if (h > 0 && h != (ob - ot)) {
+                    syncTopBarClearance(h);
+                }
+            });
+        }
         verticalZoomHost.attachListView(verticalList);
         fastScroller = rootView.findViewById(R.id.pdf_fast_scroller);
         bookStage = rootView.findViewById(R.id.pdf_book_stage);
@@ -215,6 +225,7 @@ public class PdfOverlayController {
         viewActions = rootView.findViewById(R.id.pdf_view_actions);
         btnSaveCopy = rootView.findViewById(R.id.btn_pdf_save_copy);
         markupBar = rootView.findViewById(R.id.pdf_markup_bar);
+        if (markupBar != null) markupBar.setBackground(FileyThemeEngine.rounded(activity, AccentPalette.getHeroContainer(activity), 36f));
         btnEditFab = rootView.findViewById(R.id.btn_pdf_edit_fab);
         ivEditFab = rootView.findViewById(R.id.iv_pdf_edit_fab);
         ivStar = rootView.findViewById(R.id.iv_pdf_star);
@@ -312,8 +323,8 @@ public class PdfOverlayController {
         btnMore.setOnClickListener(v -> {
             FileItem item = FileItem.fromFile(pdfFile, "application/pdf");
             FileActionMenuHelper.ExtraAction modeToggle = new FileActionMenuHelper.ExtraAction(
-                    horizontalMode ? R.drawable.ic_kosh_list : R.drawable.ic_kosh_layers,
-                    horizontalMode ? "Vertical scroll" : "Book flip pages",
+                    horizontalMode ? R.drawable.ic_lu_list : R.drawable.ic_lu_layers,
+                    horizontalMode ? "Vertical" : "Book view",
                     () -> {
                         horizontalMode = !horizontalMode;
                         AppPrefs.setPdfHorizontalMode(activity, horizontalMode);
@@ -323,12 +334,12 @@ public class PdfOverlayController {
                                 Toast.LENGTH_SHORT).show();
                     });
             FileActionMenuHelper.ExtraAction nightToggle = new FileActionMenuHelper.ExtraAction(
-                    R.drawable.ic_kosh_eye,
-                    nightMode ? "Day reading mode" : "Night reading mode",
+                    R.drawable.ic_lu_eye,
+                    nightMode ? "Day mode" : "Night mode",
                     this::toggleNightReadingMode);
             FileActionMenuHelper.ExtraAction jumpAction = new FileActionMenuHelper.ExtraAction(
-                    R.drawable.ic_kosh_search,
-                    "Jump to page...",
+                    R.drawable.ic_fl_search,
+                    "Go to page",
                     this::showJumpToPageDialog);
             FileActionMenuHelper.showForViewer(activity, item, false,
                     Arrays.asList(modeToggle, nightToggle, jumpAction),
@@ -424,14 +435,14 @@ public class PdfOverlayController {
         pageView.setOnSwipeListener(new ZoomImageView.OnSwipeListener() {
             @Override
             public void onSwipeLeft() {
-                if (!editMode && horizontalMode && !flipping && currentPage < totalPages - 1) {
+                if (!editMode && horizontalMode && currentPage < totalPages - 1) {
                     flipToPage(currentPage + 1, true);
                 }
             }
 
             @Override
             public void onSwipeRight() {
-                if (!editMode && horizontalMode && !flipping && currentPage > 0) {
+                if (!editMode && horizontalMode && currentPage > 0) {
                     flipToPage(currentPage - 1, false);
                 }
             }
@@ -487,8 +498,8 @@ public class PdfOverlayController {
         btnVis.setOnClickListener(v -> {
             boolean nextVis = !annotationView.isAnnotationsVisible();
             annotationView.setAnnotationsVisible(nextVis);
-            ivVis.setImageResource(nextVis ? R.drawable.ic_kosh_eye : R.drawable.ic_kosh_eye_off);
-            ivVis.setColorFilter(nextVis ? 0xFFF3F1EC : 0xFF8A857C);
+            ivVis.setImageResource(nextVis ? R.drawable.ic_lu_eye : R.drawable.ic_lu_eye_off);
+            ivVis.setColorFilter(nextVis ? activity.getColor(R.color.fy_hero_text) : AccentPalette.getHeroSubText(activity));
         });
 
         verticalAdapter = new PdfVerticalAdapter();
@@ -607,10 +618,19 @@ public class PdfOverlayController {
                 flashHorizPill();
             }
         } else {
+            int measuredTopH = topContainer != null ? topContainer.getHeight() : 0;
+            syncTopBarClearance(measuredTopH);
             verticalAdapter.notifyDataSetChanged();
-            verticalList.setSelection(currentPage);
+            verticalList.setSelectionFromTop(currentPage, 0);
             verticalList.post(() -> {
-                if (!activity.isFinishing() && !activity.isDestroyed() && totalPages > 1) {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                if (topContainer != null && topContainer.getHeight() > 0) {
+                    syncTopBarClearance(topContainer.getHeight());
+                }
+                if (currentPage == 0) {
+                    verticalList.setSelectionFromTop(0, 0);
+                }
+                if (totalPages > 1) {
                     fastScroller.showNow(currentPage);
                 }
             });
@@ -743,8 +763,23 @@ public class PdfOverlayController {
      * - forward = true (Next Page): outgoing page turns smoothly 0deg -> -98deg revealing incoming page underneath.
      * - forward = false (Prev Page): incoming page turns smoothly -98deg -> 0deg over the outgoing page.
      */
+    private void finishActiveFlipImmediately() {
+        if (activeFlipAnim != null) {
+            ValueAnimator anim = activeFlipAnim;
+            activeFlipAnim = null;
+            anim.end();
+        }
+    }
+
     private void flipToPage(final int targetPage, final boolean forward) {
-        if (renderer == null || targetPage < 0 || targetPage >= totalPages || flipping) return;
+        if (renderer == null || targetPage < 0 || targetPage >= totalPages) return;
+        if (flipping) {
+            if (activeFlipAnim != null) {
+                finishActiveFlipImmediately();
+            } else {
+                return;
+            }
+        }
         flipping = true;
 
         final Bitmap outgoing = currentBitmap;
@@ -806,6 +841,7 @@ public class PdfOverlayController {
     }
 
     private void resetFlipOverlayState() {
+        flipOverlay.setLayerType(View.LAYER_TYPE_NONE, null);
         flipOverlay.setVisibility(View.GONE);
         flipOverlay.setRotationY(0f);
         flipOverlay.setRotationX(0f);
@@ -818,8 +854,15 @@ public class PdfOverlayController {
     }
 
     private boolean beginInteractivePageDrag(boolean forward) {
-        if (editMode || !horizontalMode || flipping || renderer == null || bookStage.getWidth() <= 0) {
+        if (editMode || !horizontalMode || renderer == null || bookStage.getWidth() <= 0) {
             return false;
+        }
+        if (flipping) {
+            if (activeFlipAnim != null) {
+                finishActiveFlipImmediately();
+            } else {
+                return false;
+            }
         }
         int target = forward ? (currentPage + 1) : (currentPage - 1);
         if (target < 0 || target >= totalPages) return false;
@@ -846,6 +889,7 @@ public class PdfOverlayController {
         liveDragTouchY = 0.5f;
 
         float density = activity.getResources().getDisplayMetrics().density;
+        flipOverlay.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         flipOverlay.setCameraDistance(14000f * density);
         flipOverlay.setPivotX(0f);
         flipOverlay.setPivotY(bookStage.getHeight() * 0.5f);
@@ -881,14 +925,14 @@ public class PdfOverlayController {
         final float touchY = liveDragTouchY;
 
         float remaining = Math.abs(endP - startP);
-        long dur = Math.max(115L, Math.min(290L, (long) (remaining * 320f)));
-        if (Math.abs(velocityX) > 1400f) {
-            dur = Math.max(95L, (long) (dur * 0.72f));
+        long dur = Math.max(85L, Math.min(180L, (long) (remaining * 210f)));
+        if (Math.abs(velocityX) > 1200f) {
+            dur = Math.max(70L, (long) (dur * 0.72f));
         }
 
         activeFlipAnim = ValueAnimator.ofFloat(startP, endP);
         activeFlipAnim.setDuration(dur);
-        activeFlipAnim.setInterpolator(new PathInterpolator(0.22f, 0.08f, 0.20f, 1f));
+        activeFlipAnim.setInterpolator(new PathInterpolator(0.18f, 0.0f, 0.12f, 1f));
         activeFlipAnim.addUpdateListener(anim -> {
             float t = (float) anim.getAnimatedValue();
             applyPageCurlFrame(t, forward, touchY);
@@ -938,6 +982,7 @@ public class PdfOverlayController {
         }
 
         float density = activity.getResources().getDisplayMetrics().density;
+        flipOverlay.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         flipOverlay.setCameraDistance(14000f * density);
         flipOverlay.setPivotX(0f); // Left book spine
         flipOverlay.setPivotY(bookStage.getHeight() * 0.5f);
@@ -957,7 +1002,7 @@ public class PdfOverlayController {
 
         activeFlipAnim = ValueAnimator.ofFloat(0f, 1f);
         activeFlipAnim.setDuration(BOOK_FLIP_DURATION_MS);
-        activeFlipAnim.setInterpolator(new PathInterpolator(0.24f, 0.08f, 0.22f, 1f));
+        activeFlipAnim.setInterpolator(new PathInterpolator(0.18f, 0.0f, 0.12f, 1f));
         activeFlipAnim.addUpdateListener(anim -> {
             float t = (float) anim.getAnimatedValue();
             applyPageCurlFrame(t, forward, 0.5f);
@@ -1009,7 +1054,7 @@ public class PdfOverlayController {
     }
 
     private void prefetchAdjacentPages(final int center) {
-        int[] neighbors = new int[]{center + 1, center - 1};
+        int[] neighbors = new int[]{center + 1, center - 1, center + 2};
         for (int n : neighbors) {
             if (n >= 0 && n < totalPages && pageCache.get(n) == null && inFlightPages.add(n)) {
                 final int target = n;
@@ -1027,9 +1072,9 @@ public class PdfOverlayController {
 
     private int computeCrispTargetWidth(float zoomFactor) {
         int screenW = Math.max(720, activity.getResources().getDisplayMetrics().widthPixels - ThemeHelper.dp(activity, 8f));
-        float mult = zoomFactor >= 1.45f ? Math.min(2.8f, Math.max(2.4f, zoomFactor * 1.15f)) : 2.15f;
-        int minBase = zoomFactor >= 1.45f ? 2200 : 1800;
-        int maxCap = zoomFactor >= 1.45f ? 2800 : 2400;
+        float mult = zoomFactor >= 1.45f ? Math.min(2.8f, Math.max(2.4f, zoomFactor * 1.15f)) : 1.35f;
+        int minBase = zoomFactor >= 1.45f ? 2200 : 1100;
+        int maxCap = zoomFactor >= 1.45f ? 2800 : 1440;
         return Math.min(maxCap, Math.max(minBase, Math.round(screenW * mult)));
     }
 
@@ -1364,26 +1409,60 @@ public class PdfOverlayController {
         }
     }
 
-    private void updateMarkupToolUi() {
-        int tool = annotationView.getActiveTool();
-        int activeBg = 0x29FFFFFF;
-        int radius = ThemeHelper.dp(activity, 12f);
-
-        applyToolPill(btnPen, ivPen, tool == PdfAnnotationView.TOOL_PEN, activeBg, radius);
-        applyToolPill(btnHi, ivHi, tool == PdfAnnotationView.TOOL_HIGHLIGHTER, activeBg, radius);
-        applyToolPill(btnEraser, ivEraser, tool == PdfAnnotationView.TOOL_ERASER, activeBg, radius);
+    private void syncTopBarClearance(int topBarHeightPx) {
+        int fallbackPx = ThemeHelper.dp(activity, 96f);
+        int topH = topBarHeightPx > 0 ? topBarHeightPx : fallbackPx;
+        int padTop = topH + ThemeHelper.dp(activity, 8f);
+        if (verticalList != null && verticalList.getPaddingTop() != padTop) {
+            boolean atTop = !horizontalMode && !editMode && currentPage == 0
+                    && verticalList.getFirstVisiblePosition() == 0;
+            verticalList.setPadding(
+                    verticalList.getPaddingLeft(),
+                    padTop,
+                    verticalList.getPaddingRight(),
+                    verticalList.getPaddingBottom());
+            if (atTop) {
+                verticalList.setSelectionFromTop(0, 0);
+            }
+        }
+        if (tvHorizPill != null && tvHorizPill.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) tvHorizPill.getLayoutParams();
+            int wantMargin = topH + ThemeHelper.dp(activity, 10f);
+            if (lp.topMargin != wantMargin) {
+                lp.topMargin = wantMargin;
+                tvHorizPill.setLayoutParams(lp);
+            }
+        }
+        if (fastScroller != null) {
+            float density = activity.getResources().getDisplayMetrics().density;
+            float topDp = (topH / Math.max(1f, density)) + 8f;
+            fastScroller.setTrackPaddingDp(topDp, 92f);
+        }
     }
 
-    private void applyToolPill(View container, ImageView icon, boolean active, int bgColor, int radius) {
+    private void updateMarkupToolUi() {
+        int tool = annotationView.getActiveTool();
+        boolean dark = ThemeHelper.isNightActive(activity);
+        int activeBg = dark ? AccentPalette.getAccentColor(activity) : AccentPalette.getHeroBright(activity);
+        int onAccent = dark ? AccentPalette.getOnAccentColor(activity) : 0xFFFFFFFF;
+        int inactiveFg = AccentPalette.getHeroSubText(activity);
+        int radius = ThemeHelper.dp(activity, 12f);
+
+        applyToolPill(btnPen, ivPen, tool == PdfAnnotationView.TOOL_PEN, activeBg, onAccent, inactiveFg, radius);
+        applyToolPill(btnHi, ivHi, tool == PdfAnnotationView.TOOL_HIGHLIGHTER, activeBg, onAccent, inactiveFg, radius);
+        applyToolPill(btnEraser, ivEraser, tool == PdfAnnotationView.TOOL_ERASER, activeBg, onAccent, inactiveFg, radius);
+    }
+
+    private void applyToolPill(View container, ImageView icon, boolean active, int bgColor, int activeFg, int inactiveFg, int radius) {
         if (active) {
             GradientDrawable gd = new GradientDrawable();
             gd.setColor(bgColor);
             gd.setCornerRadius(radius);
             container.setBackground(gd);
-            icon.setColorFilter(0xFFFFFFFF);
+            icon.setColorFilter(activeFg);
         } else {
             container.setBackground(null);
-            icon.setColorFilter(0xFFB5ADA2);
+            icon.setColorFilter(inactiveFg);
         }
     }
 
@@ -1476,7 +1555,7 @@ public class PdfOverlayController {
 
     private void showJumpToPageDialog() {
         if (renderer == null || totalPages <= 1) return;
-        KoshDialog.input(activity, R.drawable.ic_kosh_file, "Go to page",
+        KoshDialog.input(activity, R.drawable.ic_fl_doc, "Go to page",
                 "1 - " + totalPages, "", InputType.TYPE_CLASS_NUMBER, "Go", val -> {
                     try {
                         int p = Integer.parseInt(val);

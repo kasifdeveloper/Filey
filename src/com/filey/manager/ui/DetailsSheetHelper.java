@@ -71,7 +71,31 @@ public final class DetailsSheetHelper {
         if (activity == null || file == null || !file.exists()) return;
 
         View view = LayoutInflater.from(activity).inflate(R.layout.sheet_file_details, null);
-        Dialog dialog = KoshBottomSheet.create(activity, view);
+        AccentPalette.applyToTree(view);
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
+        dialog.setContentView(view);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+            dialog.getWindow().setStatusBarColor(activity.getColor(R.color.fy_canvas));
+            dialog.getWindow().setNavigationBarColor(activity.getColor(R.color.fy_canvas));
+        }
+        View btnBack = view.findViewById(R.id.btn_det_back);
+        if (btnBack != null) btnBack.setOnClickListener(v -> dialog.dismiss());
+        View btnSharePill = view.findViewById(R.id.btn_det_share_pill);
+        if (btnSharePill != null) {
+            ThemeHelper.applyPressScale(btnSharePill);
+            btnSharePill.setOnClickListener(v -> {
+                try {
+                    android.net.Uri uri = com.filey.manager.provider.FileyContentProvider.uriForFile(file);
+                    Intent sh = new Intent(Intent.ACTION_SEND);
+                    sh.setType(MimeUtils.guessMime(file.getName()));
+                    sh.putExtra(Intent.EXTRA_STREAM, uri);
+                    sh.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    activity.startActivity(Intent.createChooser(sh, "Share"));
+                } catch (Exception ignored) {}
+            });
+        }
 
         View badgeIcon = view.findViewById(R.id.badge_det_icon);
         ImageView ivIcon = view.findViewById(R.id.iv_det_icon);
@@ -93,38 +117,68 @@ public final class DetailsSheetHelper {
         String mime = isDir ? "inode/directory" : MimeUtils.guessMime(name);
         int accent = AccentPalette.getAccentColor(activity);
 
-        // Header icon & category tint
+        // Screen 28 Exact: rich solid colored 112dp squircle hero badge (no grey stroke)
+        boolean isNight = ThemeHelper.isNightActive(activity);
         int iconRes;
-        int tintColor;
+        int heroFill;
+        int heroIconTint;
         String opensInLabel = "Open";
         if (isDir) {
-            iconRes = R.drawable.ic_kosh_folder;
-            tintColor = accent;
+            iconRes = R.drawable.ic_fl_folder;
+            heroFill = AccentPalette.getSoftBg(activity);
+            heroIconTint = accent;
         } else if (mime.startsWith("image/")) {
-            iconRes = R.drawable.ic_kosh_image;
-            tintColor = activity.getColor(R.color.kosh_slate);
+            iconRes = R.drawable.ic_fl_image;
+            heroFill = activity.getColor(R.color.fy_badge_blue_bg);
+            heroIconTint = activity.getColor(R.color.fy_badge_blue_fg);
         } else if (mime.startsWith("video/")) {
-            iconRes = R.drawable.ic_kosh_film;
-            tintColor = activity.getColor(R.color.kosh_mauve);
+            iconRes = R.drawable.ic_fl_video;
+            heroFill = activity.getColor(R.color.fy_badge_purple_bg);
+            heroIconTint = activity.getColor(R.color.fy_badge_purple_fg);
         } else if (mime.startsWith("audio/")) {
-            iconRes = R.drawable.ic_kosh_music;
-            tintColor = activity.getColor(R.color.kosh_sage);
+            iconRes = R.drawable.ic_fl_music;
+            heroFill = activity.getColor(R.color.fy_badge_green_bg);
+            heroIconTint = activity.getColor(R.color.fy_badge_green_fg);
         } else if ("pdf".equals(ext)) {
-            iconRes = R.drawable.ic_kosh_file;
-            tintColor = accent;
+            iconRes = R.drawable.ic_fl_doc;
+            heroFill = activity.getColor(R.color.fy_badge_red_bg);
+            heroIconTint = activity.getColor(R.color.fy_badge_red_fg);
         } else if ("zip".equals(ext) || "rar".equals(ext) || "7z".equals(ext) || "tar".equals(ext) || "gz".equals(ext)) {
-            iconRes = R.drawable.ic_kosh_archive;
-            tintColor = activity.getColor(R.color.kosh_clay);
+            iconRes = R.drawable.ic_fl_zip;
+            heroFill = activity.getColor(R.color.fy_badge_amber_bg);
+            heroIconTint = activity.getColor(R.color.fy_badge_amber_fg);
         } else {
-            iconRes = R.drawable.ic_kosh_file;
-            tintColor = activity.getColor(R.color.kosh_clay);
+            iconRes = R.drawable.ic_fl_doc;
+            heroFill = activity.getColor(R.color.fy_badge_blue_bg);
+            heroIconTint = activity.getColor(R.color.fy_badge_blue_fg);
         }
         ivIcon.setImageResource(iconRes);
-        ThemeHelper.tintBadge(badgeIcon, ivIcon, tintColor, activity);
+        ivIcon.setColorFilter(heroIconTint);
+        android.graphics.drawable.GradientDrawable heroBg = new android.graphics.drawable.GradientDrawable();
+        heroBg.setColor(heroFill);
+        heroBg.setCornerRadius(ThemeHelper.dp(activity, 32f));
+        badgeIcon.setBackground(heroBg);
+
         tvName.setText(name);
-        btnOpenPill.setText(opensInLabel);
-        ThemeHelper.tintAccentPill(btnOpenPill, accent, activity);
-        btnOpenPill.setTextColor(accent);
+
+        // Screen 28 Exact Twin Bottom Pills: deep teal Share + bright mint Open, both tightly centered
+        int onAcc = AccentPalette.getOnAccentColor(activity);
+        if (btnSharePill instanceof TextView) {
+            TextView tvShare = (TextView) btnSharePill;
+            android.graphics.drawable.GradientDrawable shBg = new android.graphics.drawable.GradientDrawable();
+            shBg.setColor(AccentPalette.getHeroContainer(activity));
+            shBg.setCornerRadius(ThemeHelper.dp(activity, 28f));
+            tvShare.setBackground(shBg);
+            int shareFg = activity.getColor(R.color.fy_hero_text);
+            tvShare.setTextColor(shareFg);
+            ThemeHelper.setCenteredIconText(tvShare, R.drawable.ic_fl_share, shareFg, "Share", 18, 8);
+        }
+        android.graphics.drawable.GradientDrawable openBg = new android.graphics.drawable.GradientDrawable();
+        openBg.setColor(accent);
+        openBg.setCornerRadius(ThemeHelper.dp(activity, 28f));
+        btnOpenPill.setBackground(openBg);
+        btnOpenPill.setTextColor(onAcc);
+        ThemeHelper.setCenteredIconText(btnOpenPill, R.drawable.ic_lu_external_link, onAcc, opensInLabel, 18, 8);
         ThemeHelper.applyPressScale(btnOpenPill);
 
         // Fact 1: Size with exact byte count
@@ -158,7 +212,18 @@ public final class DetailsSheetHelper {
             tvFact2Val.setText(exifSummary.isEmpty() ? dimText : (dimText + " · " + exifSummary));
         } else {
             tvFact2Lbl.setText("Type");
-            tvFact2Val.setText(mime);
+            String prettyType;
+            if ("pdf".equals(ext)) prettyType = "PDF document";
+            else if ("zip".equals(ext) || "rar".equals(ext) || "7z".equals(ext)) prettyType = ext.toUpperCase(Locale.US) + " archive";
+            else if ("doc".equals(ext) || "docx".equals(ext)) prettyType = "Word document";
+            else if ("xls".equals(ext) || "xlsx".equals(ext) || "csv".equals(ext)) prettyType = "Spreadsheet";
+            else if ("ppt".equals(ext) || "pptx".equals(ext)) prettyType = "Presentation";
+            else if ("apk".equals(ext)) prettyType = "Android package (APK)";
+            else if ("txt".equals(ext) || "md".equals(ext)) prettyType = "Text file";
+            else if (mime.startsWith("video/")) prettyType = (ext.isEmpty() ? "Video" : ext.toUpperCase(Locale.US) + " video");
+            else if (mime.startsWith("audio/")) prettyType = (ext.isEmpty() ? "Audio" : ext.toUpperCase(Locale.US) + " audio");
+            else prettyType = mime;
+            tvFact2Val.setText(prettyType);
         }
 
         // Fact 3 & 4: Modified & Created
@@ -176,9 +241,15 @@ public final class DetailsSheetHelper {
         }
         tvCreated.setText(sdf.format(new Date(createdTime)));
 
-        // Fact 5: Real parent location (tappable to copy)
+        // Fact 5: Human-readable parent location (tappable to copy full path)
         String parent = file.getParent() != null ? file.getParent() : "/";
-        tvLocation.setText(parent);
+        String prettyLoc = parent;
+        if (prettyLoc.equals("/storage/emulated/0")) {
+            prettyLoc = "Internal storage";
+        } else if (prettyLoc.startsWith("/storage/emulated/0/")) {
+            prettyLoc = "Internal storage › " + prettyLoc.substring("/storage/emulated/0/".length()).replace("/", " › ");
+        }
+        tvLocation.setText(prettyLoc);
         view.findViewById(R.id.row_det_location).setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
@@ -256,7 +327,7 @@ public final class DetailsSheetHelper {
         // Verb 4: Delete (Move to Trash)
         btnDelete.setOnClickListener(v -> {
             dialog.dismiss();
-            KoshDialog.confirm(activity, R.drawable.ic_kosh_trash, false,
+            KoshDialog.confirm(activity, R.drawable.ic_fl_trash, false,
                     "Move to Trash?",
                     file.getName() + " will be kept in Trash for 30 days.",
                     "Move to Trash", () -> {

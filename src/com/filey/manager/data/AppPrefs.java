@@ -29,6 +29,7 @@ public final class AppPrefs {
     private static final String KEY_SHOW_EXTENSIONS = "show_file_extensions";
     private static final String KEY_THEME_MODE = "theme_mode";
     private static final String KEY_ACCENT_INDEX = "accent_index";
+    private static final String KEY_WALLPAPER_THEME = "wallpaper_theme_enabled";
     private static final String KEY_DEFAULT_GRID = "default_grid_view";
     private static final String KEY_DEFAULT_VIEW_MODE = "default_view_mode";
     private static final String KEY_TEXT_SCALE = "text_scale";
@@ -77,6 +78,7 @@ public final class AppPrefs {
 
     public static void setThemeMode(Context ctx, int mode) {
         sp(ctx).edit().putInt(KEY_THEME_MODE, mode).apply();
+        com.filey.manager.util.ThemeHelper.syncApplicationNightMode(ctx);
     }
 
     public static int getAccentIndex(Context ctx) {
@@ -85,6 +87,14 @@ public final class AppPrefs {
 
     public static void setAccentIndex(Context ctx, int index) {
         sp(ctx).edit().putInt(KEY_ACCENT_INDEX, index).apply();
+    }
+
+    public static boolean isWallpaperThemeEnabled(Context ctx) {
+        return sp(ctx).getBoolean(KEY_WALLPAPER_THEME, false);
+    }
+
+    public static void setWallpaperThemeEnabled(Context ctx, boolean enabled) {
+        sp(ctx).edit().putBoolean(KEY_WALLPAPER_THEME, enabled).apply();
     }
 
     public static int getDefaultViewMode(Context ctx) {
@@ -198,6 +208,16 @@ public final class AppPrefs {
 
     public static void clearRecentSearches(Context ctx) {
         sp(ctx).edit().remove(KEY_RECENT_SEARCHES).apply();
+    }
+
+    public static List<String> getCachedCategoryTabs(Context ctx, String category) {
+        if (ctx == null || category == null || category.isEmpty()) return new ArrayList<>();
+        return readList(ctx, "cat_tabs_" + category);
+    }
+
+    public static void setCachedCategoryTabs(Context ctx, String category, List<String> tabs) {
+        if (ctx == null || category == null || category.isEmpty() || tabs == null || tabs.isEmpty()) return;
+        writeList(ctx, "cat_tabs_" + category, tabs);
     }
 
     private static List<String> readList(Context ctx, String key) {

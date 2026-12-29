@@ -1,469 +1,142 @@
-<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg_primary">
+<?xml version='1.0' encoding='utf-8'?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg_primary">
 
-    <!-- Default Mode: Zoomable Full-Bleed Vertical Continuous Scroll (1x-4x Pinch & Double-Tap) -->
-    <com.filey.manager.ui.view.PdfVerticalZoomLayout
-        android:id="@+id/pdf_vertical_zoom_host"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent">
+    
+    <com.filey.manager.ui.view.PdfVerticalZoomLayout android:id="@+id/pdf_vertical_zoom_host" android:layout_width="match_parent" android:layout_height="match_parent">
 
-        <ListView
-            android:id="@+id/pdf_vertical_list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="8dp"
-            android:fastScrollEnabled="false"
-            android:listSelector="@android:color/transparent"
-            android:overScrollMode="never"
-            android:paddingStart="4dp"
-            android:paddingTop="58dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="24dp"
-            android:scrollbars="none" />
+        <ListView android:id="@+id/pdf_vertical_list" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:divider="@android:color/transparent" android:dividerHeight="8dp" android:fastScrollEnabled="false" android:listSelector="@android:color/transparent" android:overScrollMode="never" android:paddingStart="4dp" android:paddingTop="64dp" android:paddingEnd="4dp" android:paddingBottom="24dp" android:scrollbars="none" android:cacheColorHint="@android:color/transparent" />
     </com.filey.manager.ui.view.PdfVerticalZoomLayout>
 
-    <!-- Right-Edge Compact Draggable Fast Scrubber (1/7 + Up/Down capsule) -->
-    <com.filey.manager.ui.CategoryFastScroller
-        android:id="@+id/pdf_fast_scroller"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+    
+    <com.filey.manager.ui.CategoryFastScroller android:id="@+id/pdf_fast_scroller" android:layout_width="match_parent" android:layout_height="match_parent" />
 
-    <!-- Horizontal Book Mode + Markup Stage -->
-    <FrameLayout
-        android:id="@+id/pdf_book_stage"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:visibility="gone">
+    
+    <FrameLayout android:id="@+id/pdf_book_stage" android:layout_width="match_parent" android:layout_height="match_parent" android:clipChildren="false" android:clipToPadding="false" android:visibility="gone">
 
-        <com.filey.manager.ui.ZoomImageView
-            android:id="@+id/pdf_page_view"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+        <com.filey.manager.ui.ZoomImageView android:id="@+id/pdf_page_view" android:layout_width="match_parent" android:layout_height="match_parent" />
 
-        <!-- Dynamic Under-Page Spine Shadow during 3D Book Flip -->
-        <View
-            android:id="@+id/pdf_under_shadow"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#FF000000"
-            android:visibility="gone" />
+        <View android:id="@+id/pdf_under_shadow" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#FF000000" android:visibility="gone" />
 
-        <!-- 3D Flipping Book Leaf Overlay -->
-        <FrameLayout
-            android:id="@+id/pdf_flip_overlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone">
+        <FrameLayout android:id="@+id/pdf_flip_overlay" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
 
-            <ImageView
-                android:id="@+id/iv_pdf_flip_page"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@android:color/transparent"
-                android:scaleType="fitCenter" />
+            <ImageView android:id="@+id/iv_pdf_flip_page" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/transparent" android:scaleType="fitCenter" />
 
-            <View
-                android:id="@+id/v_pdf_flip_shadow"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+            <View android:id="@+id/v_pdf_flip_shadow" android:layout_width="match_parent" android:layout_height="match_parent" />
         </FrameLayout>
 
-        <com.filey.manager.ui.view.PdfAnnotationView
-            android:id="@+id/pdf_annotation_view"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+        <com.filey.manager.ui.view.PdfAnnotationView android:id="@+id/pdf_annotation_view" android:layout_width="match_parent" android:layout_height="match_parent" />
     </FrameLayout>
 
-    <!-- Direct On-Page PDF Text Selection Overlay (Long-Press Handles + Floating Pill) -->
-    <com.filey.manager.ui.view.PdfTextSelectionOverlay
-        android:id="@+id/pdf_text_selection_overlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
+    
+    <com.filey.manager.ui.view.PdfTextSelectionOverlay android:id="@+id/pdf_text_selection_overlay" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
 
-    <!-- Compact Floating Page Pill for Horizontal Book Mode (auto-fades, tap to jump) -->
-    <TextView
-        android:id="@+id/tv_pdf_horiz_pill"
-        android:layout_width="wrap_content"
-        android:layout_height="26dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="66dp"
-        android:layout_marginEnd="14dp"
-        android:background="@drawable/bg_flagship_pill"
-        android:fontFamily="sans-serif-medium"
-        android:fontFeatureSettings="tnum"
-        android:gravity="center"
-        android:paddingStart="11dp"
-        android:paddingEnd="11dp"
-        android:text="1/1"
-        android:textColor="@color/text_primary"
-        android:textSize="11.5sp"
-        android:visibility="gone" />
+    
+    <TextView android:id="@+id/tv_pdf_horiz_pill" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_gravity="top|end" android:layout_marginTop="72dp" android:layout_marginEnd="14dp" android:background="@drawable/bg_fy_pill_28" android:elevation="4dp" android:fontFamily="@font/exo2_semibold" android:fontFeatureSettings="tnum" android:gravity="center" android:paddingStart="12dp" android:paddingEnd="12dp" android:text="1/1" android:textColor="@color/text_primary" android:textSize="12sp" android:visibility="gone" />
 
-    <!-- Clean Google-Files-Style Top AppBar (tap-to-hide) -->
-    <LinearLayout
-        android:id="@+id/pdf_top_container"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:background="@color/bg_primary"
-        android:orientation="vertical">
+    
+    <LinearLayout android:id="@+id/pdf_top_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="top" android:background="@drawable/bg_fy_top_bar_card" android:orientation="vertical" android:translationZ="4dp" android:outlineProvider="none">
 
-        <LinearLayout
-            android:id="@+id/pdf_top_bar"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp">
+        <LinearLayout android:id="@+id/pdf_top_bar" android:layout_width="match_parent" android:layout_height="60dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="12dp">
 
-            <FrameLayout
-                android:id="@+id/btn_pdf_back"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:background="@drawable/bg_kosh_icon_btn">
+            <FrameLayout android:id="@+id/btn_pdf_back" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_fy_top_btn_13">
 
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_kosh_arrow_l"
-                    android:tint="@color/text_primary" />
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/ic_fl_back" android:tint="@color/text_primary" />
             </FrameLayout>
 
-            <TextView
-                android:id="@+id/tv_pdf_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:ellipsize="middle"
-                android:fontFamily="sans-serif-medium"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textSize="16.5sp" />
+            <TextView android:id="@+id/tv_pdf_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_marginEnd="8dp" android:layout_weight="1" android:ellipsize="middle" android:fontFamily="@font/exo2_semibold" android:singleLine="true" android:textColor="@color/text_primary" android:textSize="16.5sp" />
 
-            <!-- View Mode Top Actions: Share, Star, More -->
-            <LinearLayout
-                android:id="@+id/pdf_view_actions"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            
+            <LinearLayout android:id="@+id/pdf_view_actions" android:layout_width="wrap_content" android:layout_height="40dp" android:background="@drawable/bg_fy_top_capsule_13" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="4dp" android:paddingEnd="4dp">
 
-                <FrameLayout
-                    android:id="@+id/btn_pdf_search"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@drawable/bg_kosh_icon_btn">
+                <FrameLayout android:id="@+id/btn_pdf_search" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple">
 
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_kosh_search"
-                        android:tint="@color/text_primary" />
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/ic_fl_search" android:tint="@color/text_primary" />
                 </FrameLayout>
 
-                <FrameLayout
-                    android:id="@+id/btn_pdf_select_text"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@drawable/bg_kosh_icon_btn">
+                <FrameLayout android:id="@+id/btn_pdf_select_text" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple">
 
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_kosh_type"
-                        android:tint="@color/text_primary" />
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/ic_lu_type" android:tint="@color/text_primary" />
                 </FrameLayout>
 
-                <FrameLayout
-                    android:id="@+id/btn_pdf_share"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@drawable/bg_kosh_icon_btn">
+                <FrameLayout android:id="@+id/btn_pdf_share" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple">
 
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_kosh_share"
-                        android:tint="@color/text_primary" />
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/ic_fl_share" android:tint="@color/text_primary" />
                 </FrameLayout>
 
-                <FrameLayout
-                    android:id="@+id/btn_pdf_star"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@drawable/bg_kosh_icon_btn">
+                <FrameLayout android:id="@+id/btn_pdf_star" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple">
 
-                    <ImageView
-                        android:id="@+id/iv_pdf_star"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_kosh_star"
-                        android:tint="@color/text_primary" />
+                    <ImageView android:id="@+id/iv_pdf_star" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/ic_fl_star" android:tint="@color/text_primary" />
                 </FrameLayout>
 
-                <FrameLayout
-                    android:id="@+id/btn_pdf_more"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@drawable/bg_kosh_icon_btn">
+                <FrameLayout android:id="@+id/btn_pdf_more" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple">
 
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_kosh_dots_v"
-                        android:tint="@color/text_primary" />
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/ic_fl_more" android:tint="@color/text_primary" />
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- Edit Mode Top Action: Save Copy Pill -->
-            <TextView
-                android:id="@+id/btn_pdf_save_copy"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:gravity="center"
-                android:paddingStart="15dp"
-                android:paddingEnd="15dp"
-                android:text="Save copy"
-                android:textColor="@color/text_on_accent"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
+            
+            <TextView android:id="@+id/btn_pdf_save_copy" android:layout_width="wrap_content" android:layout_height="38dp" android:drawableStart="@drawable/ic_lu_save" android:drawablePadding="6dp" android:drawableTint="@color/text_on_accent" android:fontFamily="@font/exo2_semibold" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="16dp" android:text="Save copy" android:textColor="@color/text_on_accent" android:textSize="13sp" android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Find in PDF Bar -->
-        <LinearLayout
-            android:id="@+id/pdf_search_bar"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingEnd="8dp"
-            android:visibility="gone">
+        
+        <LinearLayout android:id="@+id/pdf_search_bar" android:layout_width="match_parent" android:layout_height="50dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="8dp" android:paddingBottom="4dp" android:visibility="gone">
 
-            <EditText
-                android:id="@+id/et_pdf_search"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_flagship_btn_tonal"
-                android:hint="Find in PDF"
-                android:imeOptions="actionSearch"
-                android:inputType="text"
-                android:maxLines="1"
-                android:paddingStart="12dp"
-                android:paddingEnd="10dp"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_tertiary"
-                android:textSize="14sp" />
+            <EditText android:id="@+id/et_pdf_search" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:background="@drawable/bg_fy_pill_28" android:fontFamily="@font/exo2_medium" android:hint="Find in PDF" android:imeOptions="actionSearch" android:inputType="text" android:maxLines="1" android:paddingStart="14dp" android:paddingEnd="12dp" android:singleLine="true" android:textColor="@color/text_primary" android:textColorHint="@color/text_tertiary" android:textSize="14sp" />
 
-            <TextView
-                android:id="@+id/tv_pdf_search_count"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="4dp"
-                android:fontFamily="sans-serif-medium"
-                android:fontFeatureSettings="tnum"
-                android:minWidth="32dp"
-                android:gravity="center"
-                android:text=""
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+            <TextView android:id="@+id/tv_pdf_search_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginEnd="4dp" android:fontFamily="@font/exo2_semibold" android:fontFeatureSettings="tnum" android:gravity="center" android:minWidth="32dp" android:text="" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-            <ImageView
-                android:id="@+id/btn_pdf_search_prev"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="@drawable/bg_kosh_icon_btn"
-                android:padding="8dp"
-                android:src="@drawable/ic_kosh_arrow_l"
-                android:tint="@color/text_primary" />
+            <ImageView android:id="@+id/btn_pdf_search_prev" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple" android:padding="8dp" android:src="@drawable/ic_lu_chevron_left" android:tint="@color/text_primary" />
 
-            <ImageView
-                android:id="@+id/btn_pdf_search_next"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="@drawable/bg_kosh_icon_btn"
-                android:padding="8dp"
-                android:src="@drawable/ic_kosh_chev_r"
-                android:tint="@color/text_primary" />
+            <ImageView android:id="@+id/btn_pdf_search_next" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple" android:padding="8dp" android:src="@drawable/ic_fl_right" android:tint="@color/text_primary" />
 
-            <ImageView
-                android:id="@+id/btn_pdf_search_close"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="@drawable/bg_kosh_icon_btn"
-                android:padding="8dp"
-                android:src="@drawable/ic_kosh_close"
-                android:tint="@color/text_secondary" />
+            <ImageView android:id="@+id/btn_pdf_search_close" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_circle_ripple" android:padding="8dp" android:src="@drawable/ic_fl_close" android:tint="@color/text_secondary" />
         </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0.7dp"
-            android:background="@color/divider" />
-    </LinearLayout>
+        </LinearLayout>
 
-    <!-- Bottom-Right Floating Edit / Markup FAB (Filey Accent Squircle, tap-to-hide) -->
-    <FrameLayout
-        android:id="@+id/btn_pdf_edit_fab"
-        android:layout_width="52dp"
-        android:layout_height="52dp"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="20dp"
-        android:elevation="0dp"
-        android:stateListAnimator="@null">
+    
+    <FrameLayout android:id="@+id/btn_pdf_edit_fab" android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="bottom|end" android:layout_marginEnd="18dp" android:layout_marginBottom="22dp" android:elevation="6dp" android:stateListAnimator="@null">
 
-        <ImageView
-            android:id="@+id/iv_pdf_edit_fab"
-            android:layout_width="21dp"
-            android:layout_height="21dp"
-            android:layout_gravity="center"
-            android:src="@drawable/ic_kosh_pen"
-            android:tint="@color/text_on_accent" />
+        <ImageView android:id="@+id/iv_pdf_edit_fab" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:src="@drawable/ic_fl_edit" android:tint="@color/text_on_accent" />
     </FrameLayout>
 
-    <!-- Edit Mode Bottom Markup Toolbar (Pen, Highlighter, Eraser, Undo, Redo, Visibility) -->
-    <LinearLayout
-        android:id="@+id/pdf_markup_bar"
-        android:layout_width="wrap_content"
-        android:layout_height="52dp"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="16dp"
-        android:background="@drawable/bg_flagship_dark_pill"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:visibility="gone">
+    
+    <LinearLayout android:id="@+id/pdf_markup_bar" android:layout_width="wrap_content" android:layout_height="54dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="18dp" android:background="@drawable/bg_fy_dock_36" android:elevation="8dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="12dp" android:visibility="gone">
 
-        <LinearLayout
-            android:id="@+id/btn_markup_pen"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:gravity="center"
-            android:orientation="vertical">
+        <LinearLayout android:id="@+id/btn_markup_pen" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/iv_markup_pen"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:src="@drawable/ic_kosh_pen"
-                android:tint="#F3F1EC" />
+            <ImageView android:id="@+id/iv_markup_pen" android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_fl_edit" android:tint="@color/fy_hero_text" />
 
-            <View
-                android:id="@+id/v_pen_color_bar"
-                android:layout_width="18dp"
-                android:layout_height="3dp"
-                android:layout_marginTop="4dp"
-                android:background="#FFE53935" />
+            <View android:id="@+id/v_pen_color_bar" android:layout_width="18dp" android:layout_height="3dp" android:layout_marginTop="4dp" android:background="#FFE53935" />
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/btn_markup_highlighter"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="4dp"
-            android:gravity="center"
-            android:orientation="vertical">
+        <LinearLayout android:id="@+id/btn_markup_highlighter" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="4dp" android:gravity="center" android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/iv_markup_highlighter"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:src="@drawable/ic_kosh_highlighter"
-                android:tint="#B5ADA2" />
+            <ImageView android:id="@+id/iv_markup_highlighter" android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_lu_highlighter" android:tint="@color/fy_hero_sub" />
 
-            <View
-                android:id="@+id/v_hi_color_bar"
-                android:layout_width="18dp"
-                android:layout_height="3dp"
-                android:layout_marginTop="4dp"
-                android:background="#FFFFCA28" />
+            <View android:id="@+id/v_hi_color_bar" android:layout_width="18dp" android:layout_height="3dp" android:layout_marginTop="4dp" android:background="#FFFFCA28" />
         </LinearLayout>
 
-        <FrameLayout
-            android:id="@+id/btn_markup_eraser"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="4dp">
+        <FrameLayout android:id="@+id/btn_markup_eraser" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="4dp">
 
-            <ImageView
-                android:id="@+id/iv_markup_eraser"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_eraser"
-                android:tint="#B5ADA2" />
+            <ImageView android:id="@+id/iv_markup_eraser" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_lu_eraser" android:tint="@color/fy_hero_sub" />
         </FrameLayout>
 
-        <View
-            android:layout_width="1dp"
-            android:layout_height="22dp"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
-            android:background="#26FFFFFF" />
+        <View android:layout_width="1dp" android:layout_height="22dp" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:background="#33FFFFFF" />
 
-        <FrameLayout
-            android:id="@+id/btn_markup_undo"
-            android:layout_width="40dp"
-            android:layout_height="44dp">
+        <FrameLayout android:id="@+id/btn_markup_undo" android:layout_width="42dp" android:layout_height="44dp">
 
-            <ImageView
-                android:id="@+id/iv_markup_undo"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_undo"
-                android:tint="#B5ADA2" />
+            <ImageView android:id="@+id/iv_markup_undo" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_lu_undo" android:tint="@color/fy_hero_sub" />
         </FrameLayout>
 
-        <FrameLayout
-            android:id="@+id/btn_markup_redo"
-            android:layout_width="40dp"
-            android:layout_height="44dp">
+        <FrameLayout android:id="@+id/btn_markup_redo" android:layout_width="42dp" android:layout_height="44dp">
 
-            <ImageView
-                android:id="@+id/iv_markup_redo"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_redo"
-                android:tint="#B5ADA2" />
+            <ImageView android:id="@+id/iv_markup_redo" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_lu_redo" android:tint="@color/fy_hero_sub" />
         </FrameLayout>
 
-        <FrameLayout
-            android:id="@+id/btn_markup_visibility"
-            android:layout_width="40dp"
-            android:layout_height="44dp">
+        <FrameLayout android:id="@+id/btn_markup_visibility" android:layout_width="42dp" android:layout_height="44dp">
 
-            <ImageView
-                android:id="@+id/iv_markup_visibility"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_kosh_eye"
-                android:tint="#F3F1EC" />
+            <ImageView android:id="@+id/iv_markup_visibility" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_lu_eye" android:tint="@color/fy_hero_text" />
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>

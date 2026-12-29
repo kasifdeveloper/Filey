@@ -1,5 +1,7 @@
 package com.filey.manager.ui;
 
+
+import com.filey.manager.util.FileyThemeEngine;
 import android.text.InputType;
 import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.ui.view.KoshProgressSheet;
@@ -105,7 +107,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
     private ProgressBar pbFolderTask;
     private TextView tvTitle, tvSelCount, tvEmpty, btnPasteConfirm;
     private ImageView btnNewFolder, btnViewToggle, btnSelAll;
-    private LinearLayout breadcrumbContainer, folderTabsContainer;
+    private LinearLayout breadcrumbContainer, folderTabsContainer, listScrollHeader;
     private HorizontalScrollView hsvBreadcrumbs, hsvFolderTabs;
     private ListView lvFiles;
     private CategoryFastScroller fastScroller;
@@ -116,6 +118,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
     private String rootPath;
     private String category;
     private boolean favoritesMode;
+    private boolean isPartialCategoryLoad;
     private String baseTitle;
     private boolean gridMode = false;
     private int sortMode = StorageEngine.SORT_NAME_ASC;
@@ -131,6 +134,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         this.onExitToParent = onExitToParent;
 
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_folder, parent, false);
+        AccentPalette.applyToTree(this.rootView);
         this.rootView.setFitsSystemWindows(false);
         this.rootView.setClickable(true);
 
@@ -152,6 +156,10 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         tvEmpty = rootView.findViewById(R.id.tv_empty);
         btnPasteConfirm = rootView.findViewById(R.id.btn_paste_confirm);
         btnNewFolder = rootView.findViewById(R.id.btn_new_folder);
+        if (btnNewFolder != null) {
+            btnNewFolder.setBackground(FileyThemeEngine.rounded(activity, AccentPalette.getAccentColor(activity), 22f));
+            btnNewFolder.setColorFilter(AccentPalette.getOnAccentColor(activity));
+        }
         btnViewToggle = rootView.findViewById(R.id.btn_view_toggle);
         btnSelAll = rootView.findViewById(R.id.btn_sel_all);
         breadcrumbContainer = rootView.findViewById(R.id.breadcrumb_container);
@@ -164,9 +172,16 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         gvFiles = rootView.findViewById(R.id.gv_files);
 
         adapter = new FileListAdapter(activity);
+        listScrollHeader = new LinearLayout(activity);
+        listScrollHeader.setOrientation(LinearLayout.VERTICAL);
+        listScrollHeader.setLayoutParams(new android.widget.AbsListView.LayoutParams(
+                android.widget.AbsListView.LayoutParams.MATCH_PARENT,
+                android.widget.AbsListView.LayoutParams.WRAP_CONTENT));
+        lvFiles.addHeaderView(listScrollHeader, null, false);
         lvFiles.setAdapter(adapter);
         if (fastScroller != null) {
-            fastScroller.attach(lvFiles, pos -> adapter.getMonthYearLabelAt(pos));
+            fastScroller.setMinItemsToShow(5);
+            fastScroller.setVisibility(View.GONE);
         }
         gvFiles.setAdapter(adapter);
         gvFiles.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
@@ -217,21 +232,18 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
 
     private void resetState(String cat, boolean favMode, String path, String title) {
         active = true;
+        loadSeq.incrementAndGet();
         FileTaskService.addListener(this);
-        adapter.clearSelection();
-        updateSelectionUi();
-        folderTabs.clear();
-        selectedFolderTab = "All";
-        allCategoryItems.clear();
-        currentItems.clear();
-        adapter.setItems(new ArrayList<>());
+
+        String nextTitle = title != null ? title : activity.getString(R.string.app_name);
+        boolean titleChanged = !nextTitle.equals(baseTitle);
+        boolean catChanged = (cat == null ? category != null : !cat.equals(category));
 
         category = cat;
         favoritesMode = favMode;
         currentPath = path;
-        baseTitle = title != null ? title : activity.getString(R.string.app_name);
+        baseTitle = nextTitle;
         rootPath = currentPath != null ? currentPath : Environment.getExternalStorageDirectory().getAbsolutePath();
-        tvTitle.setText(baseTitle);
 
         if (category != null) {
             sortMode = StorageEngine.SORT_DATE_DESC;
@@ -246,10 +258,33 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             adapter.setCategoryMode(false);
             adapter.setGroupByDay(false);
             adapter.setGridMode(false);
-            if (hsvFolderTabs != null) hsvFolderTabs.setVisibility(View.GONE);
-            if (dividerFolderTabs != null) dividerFolderTabs.setVisibility(View.GONE);
         }
 
+        // Immediately clear previous section's gallery/hero state when switching sections or titles
+        // (e.g. Recent media -> Images) so stale frames or titles never leak or fluctuate.
+        if (catChanged || titleChanged || cat == null || StorageEngine.getCachedCategory(cat, sortMode) == null) {
+            CategoryHeroBuilder.resetGalleryHostState(rootView);
+        }
+        if (cat == null || StorageEngine.getCachedCategory(cat, sortMode) == null) {
+            CategoryHeroBuilder.bind(activity, rootView, null, null, null);
+        }
+        folderTabs.clear();
+        if (folderTabsContainer != null) folderTabsContainer.removeAllViews();
+        selectedFolderTab = "All";
+        allCategoryItems.clear();
+        currentItems.clear();
+        adapter.clearSelection();
+        adapter.setItems(new ArrayList<>());
+        if (hsvFolderTabs != null) hsvFolderTabs.setVisibility(View.GONE);
+        if (dividerFolderTabs != null) dividerFolderTabs.setVisibility(View.GONE);
+        if (tvEmpty != null) tvEmpty.setVisibility(View.GONE);
+
+        tvTitle.setText(baseTitle);
+        prefillCategorySubtitle(cat, favMode);
+        updateEditorialHeaderMeta(baseTitle);
+
+        // Sync selection toolbars without flashing empty/hardcoded chips (loadItems commits real chips + items atomically)
+        updateSelectionUi(false);
         applyFlagshipAccent();
         applyViewMode();
         updatePasteBar();
@@ -257,13 +292,68 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         loadItems();
     }
 
+    private void prefillCategorySubtitle(String cat, boolean favMode) {
+        TextView tvSub = rootView != null ? rootView.findViewById(R.id.tv_folder_subtitle) : null;
+        if (tvSub == null) return;
+        if (favMode) {
+            tvSub.setText("");
+            tvSub.setVisibility(View.GONE);
+            return;
+        }
+        if (cat != null) {
+            com.filey.manager.model.CategoryStats s = StorageEngine.getCachedCategoryStats();
+            long bytes = -1L;
+            if (StorageEngine.CAT_RECENT.equals(cat)) {
+                List<FileItem> rec = StorageEngine.getCachedCategory(StorageEngine.CAT_RECENT, sortMode);
+                if (rec != null && !rec.isEmpty()) {
+                    long total = 0L;
+                    for (FileItem fi : rec) {
+                        if (fi != null && fi.size > 0L) total += fi.size;
+                    }
+                    bytes = total;
+                }
+            } else if (s != null) {
+                if (StorageEngine.CAT_DOWNLOADS.equals(cat)) bytes = s.downloadsBytes;
+                else if (StorageEngine.CAT_IMAGES.equals(cat)) bytes = s.imagesBytes;
+                else if (StorageEngine.CAT_VIDEOS.equals(cat)) bytes = s.videosBytes;
+                else if (StorageEngine.CAT_AUDIO.equals(cat)) bytes = s.audioBytes;
+                else if (StorageEngine.CAT_DOCUMENTS.equals(cat)) bytes = s.documentsBytes;
+                else if ("apks".equals(cat)) bytes = s.appsBytes;
+            }
+            if (bytes > 0L) {
+                tvSub.setText(FormatUtils.formatSize(bytes));
+                tvSub.setVisibility(View.VISIBLE);
+            } else {
+                tvSub.setText("");
+                tvSub.setVisibility(View.GONE);
+            }
+        } else {
+            tvSub.setText("");
+            tvSub.setVisibility(View.GONE);
+        }
+    }
+
     public void onHide() {
         active = false;
+        loadSeq.incrementAndGet();
         folderWatcher.stop();
         FileTaskService.removeListener(this);
+        if (rootView != null) {
+            rootView.animate().cancel();
+            rootView.setTranslationX(0f);
+            rootView.setAlpha(1f);
+            View svGal = rootView.findViewById(R.id.sv_media_gallery);
+            if (svGal != null) svGal.setVisibility(View.GONE);
+            View hero = rootView.findViewById(R.id.category_hero_container);
+            if (hero != null) hero.setVisibility(View.GONE);
+            if (hsvFolderTabs != null) hsvFolderTabs.setVisibility(View.GONE);
+            if (dividerFolderTabs != null) dividerFolderTabs.setVisibility(View.GONE);
+            if (fastScroller != null) fastScroller.setVisibility(View.GONE);
+        }
+        adapter.setItems(new ArrayList<>());
         if (adapter.isSelectionMode()) {
             adapter.clearSelection();
-            updateSelectionUi();
+            updateSelectionUi(false);
         }
     }
 
@@ -274,12 +364,31 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             applyFlagshipAccent();
         }
         updatePasteBar();
+        if (adapter != null) {
+            adapter.flushDeferredMeta();
+        }
         attachLiveWatcher();
     }
 
     public void refreshActiveList() {
         if (active && !destroyed) {
             loadItems();
+        }
+    }
+
+    public void syncAudioMiniPlayerState(boolean miniVisible) {
+        if (!active || destroyed) return;
+        View svGal = rootView != null ? rootView.findViewById(R.id.sv_media_gallery) : null;
+        if (svGal != null && svGal.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) svGal.getLayoutParams();
+            int targetBottom = miniVisible ? ThemeHelper.dp(activity, 108f) : 0;
+            if (mlp.bottomMargin != targetBottom) {
+                mlp.bottomMargin = targetBottom;
+                svGal.setLayoutParams(mlp);
+            }
+        }
+        if (StorageEngine.CAT_AUDIO.equals(category)) {
+            applyCurrentSearchAndTabFilter(false);
         }
     }
 
@@ -331,7 +440,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         if (btnSelAll != null) {
             btnSelAll.setColorFilter(accent);
         }
-        if (category != null && folderTabs.size() > 1) {
+        if ((category != null || favoritesMode) && folderTabs.size() > 1) {
             renderFolderTabs();
         }
         if (fastScroller != null) {
@@ -488,6 +597,42 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             btnActVault.setOnClickListener(v -> lockSelectedToVault(adapter.getSelectedPaths()));
         }
         rootView.findViewById(R.id.btn_act_delete).setOnClickListener(v -> confirmDelete(adapter.getSelectedPaths()));
+        if (btnSelAll != null) {
+            btnSelAll.setColorFilter(AccentPalette.getAccentColor(activity));
+            ThemeHelper.applyPressScale(btnSelAll);
+        }
+        View btnActMore = rootView.findViewById(R.id.btn_act_more);
+        if (btnActMore != null) {
+            ThemeHelper.applyPressScale(btnActMore);
+            btnActMore.setOnClickListener(v -> {
+                int cnt = adapter.getSelectedCount();
+                int accentCol = AccentPalette.getAccentColor(activity);
+                int neutralCol = activity.getColor(R.color.text_primary);
+                java.util.List<FileActionMenuHelper.SheetAction> actions = new java.util.ArrayList<>();
+                if (cnt == 1) {
+                    actions.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_edit, "Rename", accentCol, false, () -> {
+                        View r = rootView.findViewById(R.id.btn_act_rename);
+                        if (r != null) r.performClick();
+                    }));
+                }
+                actions.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_zip, "Compress", neutralCol, false, () -> {
+                    View z = rootView.findViewById(R.id.btn_act_zip);
+                    if (z != null) z.performClick();
+                }));
+                actions.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_star, "Starred", ThemeHelper.isNightActive(activity) ? 0xFFFFD08A : 0xFF8B6A2E, false, () -> {
+                    View f = rootView.findViewById(R.id.btn_act_fav);
+                    if (f != null) f.performClick();
+                }));
+                actions.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_lock, "Safe folder", accentCol, false, () -> {
+                    View vt = rootView.findViewById(R.id.btn_act_vault);
+                    if (vt != null) vt.performClick();
+                }));
+                FileActionMenuHelper.showCustomTwoColumnMenu(
+                        activity, null, R.drawable.ic_fl_more, accentCol,
+                        cnt + (cnt == 1 ? " item selected" : " items selected"),
+                        "More actions", actions, null);
+            });
+        }
 
         View btnPasteCancel = rootView.findViewById(R.id.btn_paste_cancel);
         ThemeHelper.applyPressScale(btnPasteCancel);
@@ -499,13 +644,15 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         btnPasteConfirm.setOnClickListener(v -> executePaste());
 
         AdapterView.OnItemClickListener clickListener = (parent, view, pos, id) -> {
-            FileItem item = adapter.getItem(pos);
+            Object raw = parent.getItemAtPosition(pos);
+            FileItem item = (raw instanceof FileItem) ? (FileItem) raw : null;
             if (item == null) return;
             handleItemClick(item);
         };
 
         AdapterView.OnItemLongClickListener longClickListener = (parent, view, pos, id) -> {
-            FileItem item = adapter.getItem(pos);
+            Object raw = parent.getItemAtPosition(pos);
+            FileItem item = (raw instanceof FileItem) ? (FileItem) raw : null;
             if (item == null) return true;
             handleItemLongClick(item);
             return true;
@@ -572,56 +719,116 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         gridMode = !gridMode;
         adapter.setGridMode(gridMode);
         applyViewMode();
+        if (category != null || favoritesMode) {
+            refreshCategoryHero(currentItems);
+        }
     }
 
     private void applyViewMode() {
+        boolean searching = folderSearchOpen && !folderSearchQuery.isEmpty();
+        boolean expectsCustomGallery = !favoritesMode && !searching && gridMode
+                && (StorageEngine.CAT_IMAGES.equals(category) || StorageEngine.CAT_VIDEOS.equals(category));
         boolean useList = !gridMode || isDateGroupedGrid();
-        lvFiles.setVisibility(useList ? View.VISIBLE : View.GONE);
-        gvFiles.setVisibility(useList ? View.GONE : View.VISIBLE);
-        if (fastScroller != null) {
-            boolean showFastScroller = useList && (category != null || favoritesMode);
-            fastScroller.setVisibility(showFastScroller ? View.VISIBLE : View.GONE);
+        if (expectsCustomGallery) {
+            lvFiles.setVisibility(View.GONE);
+            gvFiles.setVisibility(View.GONE);
+        } else {
+            lvFiles.setVisibility(useList ? View.VISIBLE : View.GONE);
+            gvFiles.setVisibility(useList ? View.GONE : View.VISIBLE);
         }
-        if (useList) {
-            if (isDateGroupedGrid()) {
-                int padH = ThemeHelper.dp(activity, 10);
-                lvFiles.setPadding(padH, ThemeHelper.dp(activity, 4), padH, ThemeHelper.dp(activity, 96));
-                lvFiles.setDividerHeight(0);
+        if (fastScroller != null) {
+            if (category != null && !favoritesMode) {
+                fastScroller.setMinItemsToShow(5);
+                fastScroller.setVisibility(View.VISIBLE);
+                if (useList) {
+                    fastScroller.attach(lvFiles, pos -> adapter.getFastScrollLabelAt(
+                            Math.max(0, pos - lvFiles.getHeaderViewsCount()), sortMode));
+                } else {
+                    fastScroller.attach(gvFiles, pos -> adapter.getFastScrollLabelAt(pos, sortMode));
+                }
             } else {
-                int padH = ThemeHelper.dp(activity, 16);
-                lvFiles.setPadding(padH, ThemeHelper.dp(activity, 6), padH, ThemeHelper.dp(activity, 96));
-                lvFiles.setDividerHeight(ThemeHelper.dp(activity, 7));
+                fastScroller.setVisibility(View.GONE);
             }
         }
-        btnViewToggle.setImageResource(gridMode ? R.drawable.ic_kosh_list : R.drawable.ic_kosh_grid);
+        if (hsvBreadcrumbs != null) {
+            ViewGroup targetBcParent = useList ? listScrollHeader : (ViewGroup) rootView.findViewById(R.id.folder_pinned_header_slot);
+            if (targetBcParent != null && hsvBreadcrumbs.getParent() != targetBcParent) {
+                if (hsvBreadcrumbs.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) hsvBreadcrumbs.getParent()).removeView(hsvBreadcrumbs);
+                }
+                targetBcParent.addView(hsvBreadcrumbs, 0);
+            }
+        }
+        if (useList) {
+            int padH = ThemeHelper.dp(activity, 8);
+            int padTop = ThemeHelper.dp(activity, 10);
+            lvFiles.setPadding(padH, padTop, padH, ThemeHelper.dp(activity, 116));
+            lvFiles.setDividerHeight(0);
+        }
+        btnViewToggle.setImageResource(gridMode ? R.drawable.ic_lu_list : R.drawable.ic_lu_layout_grid);
     }
 
     private void updateSelectionUi() {
+        updateSelectionUi(true);
+    }
+
+    private void updateSelectionUi(boolean refreshHero) {
         boolean sel = adapter.isSelectionMode();
+        boolean enteringOrExiting = (sel && toolbarSelection.getVisibility() != View.VISIBLE)
+                || (!sel && toolbarSelection.getVisibility() == View.VISIBLE);
         if (sel) {
-            toolbarNormal.setVisibility(View.GONE);
+            toolbarNormal.setVisibility(View.INVISIBLE);
             if (toolbarSearch != null) toolbarSearch.setVisibility(View.GONE);
             if (toolbarSelection.getVisibility() != View.VISIBLE) {
-                MotionSpec.slideInOpaqueFromTop(toolbarSelection, 56f, 180L);
+                MotionSpec.popInSelectionBarFromTop(toolbarSelection);
             }
-        } else {
-            if (toolbarSelection.getVisibility() == View.VISIBLE) {
-                toolbarSelection.setVisibility(View.GONE);
-            }
-            toolbarNormal.setVisibility(folderSearchOpen ? View.GONE : View.VISIBLE);
-            if (toolbarSearch != null) toolbarSearch.setVisibility(folderSearchOpen ? View.VISIBLE : View.GONE);
-        }
-        if (sel) {
             if (bottomSelectionBar.getVisibility() != View.VISIBLE) {
-                MotionSpec.slideInOpaqueFromBottom(bottomSelectionBar, 72f, 190L);
+                int dockBg = AccentPalette.getHeroContainer(activity);
+                if (!Integer.valueOf(dockBg).equals(bottomSelectionBar.getTag())) {
+                    android.graphics.drawable.GradientDrawable dockGd = new android.graphics.drawable.GradientDrawable();
+                    dockGd.setColor(dockBg);
+                    dockGd.setCornerRadius(ThemeHelper.dp(activity, 29f));
+                    dockGd.setStroke(ThemeHelper.dp(activity, 1f),
+                            ThemeHelper.isNightActive(activity) ? 0x28FFFFFF : 0x22FFFFFF);
+                    bottomSelectionBar.setBackground(dockGd);
+                    bottomSelectionBar.setTag(dockBg);
+                    int[] actIds = {R.id.btn_act_share, R.id.btn_act_copy, R.id.btn_act_move, R.id.btn_act_delete, R.id.btn_act_more};
+                    for (int aid : actIds) {
+                        View av = bottomSelectionBar.findViewById(aid);
+                        if (av != null) ThemeHelper.applyPressScale(av);
+                    }
+                }
+                MotionSpec.popInSelectionBarFromBottom(bottomSelectionBar);
             }
             int cnt = adapter.getSelectedCount();
             long selBytes = adapter.getSelectedTotalBytes();
-            tvSelCount.setText(selBytes > 0 ? cnt + " selected \u00B7 " + FormatUtils.formatSize(selBytes) : cnt + " selected");
-            MotionSpec.slideOutOpaqueToBottom(bottomPasteBar, 72f, 150L, null);
+            tvSelCount.setText(cnt + " selected");
+            TextView tvSelSz = rootView.findViewById(R.id.tv_sel_size);
+            if (tvSelSz != null) {
+                tvSelSz.setText(selBytes > 0 ? FormatUtils.formatSize(selBytes) : "");
+                tvSelSz.setVisibility(selBytes > 0 ? View.VISIBLE : View.GONE);
+            }
+            if (btnSelAll != null) btnSelAll.setColorFilter(AccentPalette.getAccentColor(activity));
+            if (bottomPasteBar.getVisibility() == View.VISIBLE) {
+                MotionSpec.popOutSelectionBarToBottom(bottomPasteBar);
+            }
         } else {
-            MotionSpec.slideOutOpaqueToBottom(bottomSelectionBar, 72f, 160L, null);
+            if (toolbarSelection.getVisibility() == View.VISIBLE) {
+                MotionSpec.popOutSelectionBarToTop(toolbarSelection);
+            }
+            toolbarNormal.setVisibility(folderSearchOpen ? View.INVISIBLE : View.VISIBLE);
+            if (toolbarSearch != null) toolbarSearch.setVisibility(folderSearchOpen ? View.VISIBLE : View.GONE);
+            MotionSpec.popOutSelectionBarToBottom(bottomSelectionBar);
             updatePasteBar();
+        }
+        if (refreshHero && (category != null || favoritesMode) && !enteringOrExiting) {
+            refreshCategoryHero(currentItems);
+        } else if (refreshHero && (category != null || favoritesMode) && enteringOrExiting) {
+            main.postDelayed(() -> {
+                if (!destroyed && !activity.isFinishing() && !activity.isDestroyed()) {
+                    refreshCategoryHero(currentItems);
+                }
+            }, 130L);
         }
     }
 
@@ -688,18 +895,41 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         }
     }
 
+    private void clearVisibleRowPressState() {
+        if (lvFiles != null) {
+            for (int i = 0; i < lvFiles.getChildCount(); i++) {
+                View c = lvFiles.getChildAt(i);
+                if (c != null) {
+                    c.setPressed(false);
+                    c.jumpDrawablesToCurrentState();
+                }
+            }
+        }
+        if (gvFiles != null) {
+            for (int i = 0; i < gvFiles.getChildCount(); i++) {
+                View c = gvFiles.getChildAt(i);
+                if (c != null) {
+                    c.setPressed(false);
+                    c.jumpDrawablesToCurrentState();
+                }
+            }
+        }
+    }
+
     private void playDirectionalGlide(int navDir) {
+        clearVisibleRowPressState();
         if (navDir == 0 || MotionSpec.isReducedMotion(activity)) return;
         View target = (lvFiles != null && lvFiles.getVisibility() == View.VISIBLE) ? lvFiles : gvFiles;
         if (target == null) return;
-        float shift = ThemeHelper.dp(activity, 22) * (navDir > 0 ? 1f : -1f);
+        float offset = ThemeHelper.dp(activity, 28f) * (navDir > 0 ? 1f : -1f);
         target.animate().cancel();
         target.setAlpha(1f);
-        target.setTranslationX(shift);
+        target.setTranslationX(offset);
         target.animate()
                 .translationX(0f)
-                .setDuration(200L)
+                .setDuration(115L)
                 .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                .withLayer()
                 .setListener(null)
                 .start();
     }
@@ -717,6 +947,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         List<FileItem> cached = StorageEngine.getCachedDirectory(targetPath, sort, showHidden);
         if (cached != null) {
             commitDirectoryFrame(targetPath, targetTitle, cached, cachedFavPaths, navDir);
+            StorageEngine.prewarmSubfoldersAsync(cached, sort, showHidden);
             // Quietly verify mtime on background thread; refresh only if folder changed on disk
             io.execute(() -> {
                 if (seq != loadSeq.get()) return;
@@ -738,15 +969,43 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             return;
         }
 
-        // Cold Path: ultra-fast lazy listDirectory (~5-15ms), then atomic single-frame commit
+        // Cold Path: single-syscall Os.stat + <25ms progressive first-page for heavy folders (>120 items)
         io.execute(() -> {
             if (seq != loadSeq.get()) return;
-            List<FileItem> list = StorageEngine.listDirectory(targetPath, sort, showHidden);
+            final boolean[] emittedFirstPage = {false};
+            List<FileItem> list = StorageEngine.listDirectoryProgressive(targetPath, sort, showHidden, partial -> {
+                if (seq != loadSeq.get()) return;
+                emittedFirstPage[0] = true;
+                main.post(() -> {
+                    if (seq != loadSeq.get() || destroyed || activity.isFinishing() || activity.isDestroyed()) return;
+                    commitDirectoryFrame(targetPath, targetTitle, partial, cachedFavPaths, navDir);
+                });
+            });
             Set<String> favPaths = FavoritesStore.get(activity).getAllPaths();
             cachedFavPaths = favPaths;
             main.post(() -> {
-                if (seq != loadSeq.get() || (destroyed || activity.isFinishing()) || (destroyed || activity.isDestroyed())) return;
-                commitDirectoryFrame(targetPath, targetTitle, list, favPaths, navDir);
+                if (seq != loadSeq.get() || destroyed || activity.isFinishing() || activity.isDestroyed()) return;
+                if (emittedFirstPage[0]) {
+                    // Seamless full-list merge preserving current scroll offset (zero re-transition flicker)
+                    int savedPos = lvFiles != null ? lvFiles.getFirstVisiblePosition() : 0;
+                    View topChild = (lvFiles != null && lvFiles.getChildCount() > 0) ? lvFiles.getChildAt(0) : null;
+                    int savedTop = topChild != null ? (topChild.getTop() - lvFiles.getPaddingTop()) : 0;
+                    adapter.setFavoritePaths(favPaths);
+                    allUnfilteredItems = list;
+                    if (folderSearchOpen && !folderSearchQuery.isEmpty()) {
+                        applyCurrentSearchAndTabFilter(false);
+                    } else {
+                        currentItems = list;
+                        adapter.setItems(list);
+                        tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
+                    }
+                    if (lvFiles != null && (savedPos > 0 || savedTop != 0)) {
+                        lvFiles.setSelectionFromTop(savedPos, savedTop);
+                    }
+                } else {
+                    commitDirectoryFrame(targetPath, targetTitle, list, favPaths, navDir);
+                }
+                StorageEngine.prewarmSubfoldersAsync(list, sort, showHidden);
             });
         });
     }
@@ -755,13 +1014,17 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
                                       Set<String> favPaths, int navDir) {
         ViewGroup listHost = (lvFiles != null && lvFiles.getParent() instanceof ViewGroup)
                 ? (ViewGroup) lvFiles.getParent() : null;
+        if (navDir != 0) adapter.setDeferAsyncMeta(true);
+        clearVisibleRowPressState();
         MotionSpec.playOpaqueDrillTransition(listHost, navDir, () -> {
             currentPath = targetPath;
             if (targetTitle != null) tvTitle.setText(targetTitle);
+        updateEditorialHeaderMeta(targetTitle);
             btnNewFolder.setVisibility(isWritableDirectory() ? View.VISIBLE : View.GONE);
             updateBreadcrumbs();
             updatePasteBar();
             hideFolderTabs();
+            CategoryHeroBuilder.bind(activity, rootView, null, null, null);
             adapter.setFavoritePaths(favPaths);
             allUnfilteredItems = list;
             if (folderSearchOpen && !folderSearchQuery.isEmpty()) {
@@ -793,10 +1056,25 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         final String cat = category;
         final int sort = sortMode;
 
+        // 0ms Instant Fast Path for Starred (eliminates async flash/jerk when opening from Dashboard)
+        if (favMode) {
+            Set<String> favPathsNow = FavoritesStore.get(activity).getAllPaths();
+            cachedFavPaths = favPathsNow;
+            List<FileItem> favList = FavoritesStore.get(activity).loadFavoriteItems();
+            StorageEngine.sortItems(favList, sort);
+            isPartialCategoryLoad = false;
+            adapter.setFavoritePaths(favPathsNow);
+            allCategoryItems = favList;
+            rebuildFolderTabs(favList);
+            applyFolderTabFilter(false);
+            return;
+        }
+
         // 0ms RAM Cache Fast Path for Categories (Images/Videos/Audio/Docs/Downloads)
         if (!favMode && cat != null) {
             List<FileItem> cached = StorageEngine.getCachedCategory(cat, sort);
             if (cached != null) {
+                isPartialCategoryLoad = false;
                 adapter.setFavoritePaths(cachedFavPaths);
                 allCategoryItems = cached;
                 rebuildFolderTabs(cached);
@@ -825,6 +1103,19 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             }
         }
 
+        if (!favMode && cat != null) {
+            List<String> savedTabs = AppPrefs.getCachedCategoryTabs(activity, cat);
+            if (savedTabs.size() > 1) {
+                folderTabs.clear();
+                folderTabs.addAll(savedTabs);
+                if (!folderTabs.contains(selectedFolderTab)) selectedFolderTab = TAB_ALL;
+                hsvFolderTabs.setVisibility(View.VISIBLE);
+                dividerFolderTabs.setVisibility(View.VISIBLE);
+                renderFolderTabs();
+            }
+        }
+
+        if (tvEmpty != null) tvEmpty.setVisibility(View.GONE);
         io.execute(() -> {
             if (seq != loadSeq.get()) return;
             Set<String> favPaths = FavoritesStore.get(activity).getAllPaths();
@@ -838,16 +1129,20 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
                     if (seq != loadSeq.get() || destroyed || activity.isFinishing() || activity.isDestroyed()) return;
                     adapter.setFavoritePaths(favPaths);
                     allCategoryItems = partial;
-                    currentItems = partial;
-                    adapter.setItems(partial);
+                    isPartialCategoryLoad = true;
+                    if (folderTabs.size() <= 1) {
+                        rebuildFolderTabs(partial);
+                    }
+                    applyFolderTabFilter(false);
                     tvEmpty.setVisibility(View.GONE);
                 }));
             }
             final List<FileItem> finalList = list;
             main.post(() -> {
                 if (seq != loadSeq.get() || destroyed || activity.isFinishing() || activity.isDestroyed()) return;
+                isPartialCategoryLoad = false;
                 adapter.setFavoritePaths(favPaths);
-                if (cat != null) {
+                if (cat != null || favoritesMode) {
                     allCategoryItems = finalList;
                     rebuildFolderTabs(finalList);
                     applyFolderTabFilter(false);
@@ -859,6 +1154,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
                     } else {
                         currentItems = finalList;
                         adapter.setItems(finalList);
+                        refreshCategoryHero(currentItems);
                         tvEmpty.setVisibility(finalList.isEmpty() ? View.VISIBLE : View.GONE);
                     }
                 }
@@ -874,27 +1170,22 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
     }
 
     private void rebuildFolderTabs(List<FileItem> items) {
-        Set<String> uniqueFolders = new LinkedHashSet<>();
-        for (FileItem item : items) {
-            if (item == null || item.path == null) continue;
-            String p = item.path;
-            int lastSlash = p.lastIndexOf('/');
-            if (lastSlash > 0) {
-                int prevSlash = p.lastIndexOf('/', lastSlash - 1);
-                if (prevSlash >= 0 && prevSlash + 1 < lastSlash) {
-                    uniqueFolders.add(p.substring(prevSlash + 1, lastSlash));
-                }
-            }
+        String activeCat = favoritesMode ? FolderActivity.CAT_FAVORITES : category;
+        List<String> nextTabs = CategoryHeroBuilder.buildCategoryChipLabels(activeCat, items);
+        if (activeCat != null && nextTabs.size() > 1 && items != null && items.size() >= 90) {
+            AppPrefs.setCachedCategoryTabs(activity, activeCat, nextTabs);
+        } else if (activeCat != null && nextTabs.size() > 1 && items != null && !items.isEmpty()
+                && AppPrefs.getCachedCategoryTabs(activity, activeCat).isEmpty()) {
+            AppPrefs.setCachedCategoryTabs(activity, activeCat, nextTabs);
         }
-        List<String> sortedFolders = new ArrayList<>(uniqueFolders);
-        Collections.sort(sortedFolders, String.CASE_INSENSITIVE_ORDER);
 
+        boolean sameTabs = nextTabs.equals(folderTabs);
         folderTabs.clear();
-        folderTabs.add(TAB_ALL);
-        folderTabs.addAll(sortedFolders);
+        folderTabs.addAll(nextTabs);
 
         if (!folderTabs.contains(selectedFolderTab)) {
             selectedFolderTab = TAB_ALL;
+            sameTabs = false;
         }
 
         if (folderTabs.size() <= 1) {
@@ -903,67 +1194,106 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             return;
         }
 
+        boolean alreadyVisible = hsvFolderTabs.getVisibility() == View.VISIBLE && folderTabsContainer.getChildCount() == folderTabs.size();
         hsvFolderTabs.setVisibility(View.VISIBLE);
         dividerFolderTabs.setVisibility(View.VISIBLE);
-        renderFolderTabs();
+        if (!sameTabs || !alreadyVisible) {
+            renderFolderTabs();
+        }
     }
 
     private void renderFolderTabs() {
         folderTabsContainer.removeAllViews();
-        int accent = AccentPalette.getAccentColor(activity);
-        int secondary = activity.getColor(R.color.text_secondary);
-        int padH = ThemeHelper.dp(activity, 14);
-        int indH = ThemeHelper.dp(activity, 3);
-        int indMarginH = ThemeHelper.dp(activity, 10);
+        int activeBg = AccentPalette.getSoftBg(activity);
+        int activeFg = ThemeHelper.contrastColorFor(activeBg);
+        int normalFg = activity.getColor(R.color.text_primary);
+        int padH = ThemeHelper.dp(activity, 13f);
+        int chipH = ThemeHelper.dp(activity, 34f);
+        int gap = ThemeHelper.dp(activity, 6f);
+        Typeface bold = Typeface.create(activity.getResources().getFont(R.font.exo2), Typeface.BOLD);
 
-        for (final String tabName : folderTabs) {
+        for (int i = 0; i < folderTabs.size(); i++) {
+            final String tabName = folderTabs.get(i);
             final boolean active = tabName.equals(selectedFolderTab);
 
-            LinearLayout tabCol = new LinearLayout(activity);
-            tabCol.setOrientation(LinearLayout.VERTICAL);
-            tabCol.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
-            LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.MATCH_PARENT);
-            tabCol.setLayoutParams(colLp);
-
-            TextView tv = new TextView(activity);
-            tv.setText(tabName);
-            tv.setTextSize(14f);
-            tv.setMaxLines(1);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(padH, 0, padH, 0);
-            tv.setTextColor(active ? accent : secondary);
-            tv.setTypeface(active ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.SANS_SERIF);
-            LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 1f);
-            tabCol.addView(tv, tvLp);
-
-            View indicator = new View(activity);
-            LinearLayout.LayoutParams indLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, indH);
-            indLp.leftMargin = indMarginH;
-            indLp.rightMargin = indMarginH;
+            TextView chip = new TextView(activity);
+            chip.setText(tabName);
+            chip.setTextSize(12.5f);
+            chip.setIncludeFontPadding(false);
+            chip.setMaxLines(1);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(padH, 0, padH, 0);
+            chip.setTypeface(bold);
+            chip.setTextColor(active ? activeFg : normalFg);
             if (active) {
-                GradientDrawable gd = new GradientDrawable();
-                gd.setShape(GradientDrawable.RECTANGLE);
-                gd.setCornerRadii(new float[]{indH, indH, indH, indH, 0f, 0f, 0f, 0f});
-                gd.setColor(accent);
-                indicator.setBackground(gd);
+                chip.setBackground(ThemeHelper.rippleRounded(activity, activeBg, 11f));
             } else {
-                indicator.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                chip.setBackgroundResource(R.drawable.bg_fy_chip_outlined_14);
             }
-            tabCol.addView(indicator, indLp);
 
-            ThemeHelper.applyPressScale(tabCol);
-            tabCol.setOnClickListener(v -> {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, chipH);
+            if (i > 0) lp.setMarginStart(gap);
+            chip.setLayoutParams(lp);
+
+            ThemeHelper.applyPressScale(chip);
+            chip.setOnClickListener(v -> {
                 if (tabName.equals(selectedFolderTab)) return;
                 selectedFolderTab = tabName;
                 renderFolderTabs();
                 applyFolderTabFilter(true);
             });
 
-            folderTabsContainer.addView(tabCol);
+            folderTabsContainer.addView(chip);
+        }
+    }
+
+    private void refreshCategoryHero(List<FileItem> items) {
+        applyViewMode();
+        boolean sel = adapter != null && adapter.isSelectionMode();
+        boolean searching = folderSearchOpen && !folderSearchQuery.isEmpty();
+        String activeCat = favoritesMode ? FolderActivity.CAT_FAVORITES : category;
+        CategoryHeroBuilder.bind(activity, rootView, activeCat, items, sel, searching, this::loadItems,
+                new CategoryHeroBuilder.MediaActionCallback() {
+                    @Override
+                    public void onSelectItems(List<FileItem> groupItems) {
+                        if (groupItems == null || groupItems.isEmpty()) return;
+                        if (groupItems.size() > 1) {
+                            List<String> gPaths = new ArrayList<>(groupItems.size());
+                            for (FileItem fi : groupItems) {
+                                if (fi != null && fi.path != null) gPaths.add(fi.path);
+                            }
+                            adapter.toggleGroupSelection(gPaths);
+                        } else {
+                            FileItem fi = groupItems.get(0);
+                            if (fi != null && fi.path != null) adapter.toggleSelection(fi.path);
+                        }
+                        updateSelectionUi();
+                    }
+
+                    @Override
+                    public void onOpenItemMenu(FileItem item, View anchor) {
+                        if (item != null) showItemMenu(item);
+                    }
+                }, gridMode, listScrollHeader, adapter != null ? new java.util.HashSet<>(adapter.getSelectedPaths()) : null);
+        if (isPartialCategoryLoad && TAB_ALL.equals(selectedFolderTab) && !searching) {
+            prefillCategorySubtitle(category, favoritesMode);
+        }
+        View galCheck = rootView.findViewById(R.id.sv_media_gallery);
+        if (fastScroller != null && (galCheck == null || galCheck.getVisibility() != View.VISIBLE)) {
+            if (category != null && !favoritesMode) {
+                boolean useListNow = !gridMode || isDateGroupedGrid();
+                fastScroller.setMinItemsToShow(5);
+                fastScroller.setVisibility(View.VISIBLE);
+                if (useListNow) {
+                    fastScroller.attach(lvFiles, pos -> adapter.getFastScrollLabelAt(
+                            Math.max(0, pos - lvFiles.getHeaderViewsCount()), sortMode));
+                } else {
+                    fastScroller.attach(gvFiles, pos -> adapter.getFastScrollLabelAt(pos, sortMode));
+                }
+            } else {
+                fastScroller.setVisibility(View.GONE);
+            }
         }
     }
 
@@ -972,11 +1302,10 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         if (TAB_ALL.equals(selectedFolderTab)) {
             filtered = new ArrayList<>(allCategoryItems);
         } else {
+            String activeCat = favoritesMode ? FolderActivity.CAT_FAVORITES : category;
             filtered = new ArrayList<>();
             for (FileItem item : allCategoryItems) {
-                if (item == null || item.path == null) continue;
-                File parent = new File(item.path).getParentFile();
-                if (parent != null && selectedFolderTab.equals(parent.getName())) {
+                if (CategoryHeroBuilder.matchesCategoryChip(activeCat, selectedFolderTab, item)) {
                     filtered.add(item);
                 }
             }
@@ -994,6 +1323,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         }
         currentItems = filtered;
         adapter.setItems(filtered);
+        refreshCategoryHero(filtered);
         tvEmpty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
         if (scrollToTop && !filtered.isEmpty()) {
             lvFiles.setSelection(0);
@@ -1001,7 +1331,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
     }
 
     private void applyCurrentSearchAndTabFilter(boolean scrollToTop) {
-        if (category != null) {
+        if (category != null || favoritesMode) {
             applyFolderTabFilter(scrollToTop);
             return;
         }
@@ -1062,7 +1392,6 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             hsvBreadcrumbs.setVisibility(View.GONE);
             return;
         }
-        hsvBreadcrumbs.setVisibility(View.VISIBLE);
         List<File> chain = new ArrayList<>();
         File cur = new File(currentPath);
         File root = new File(rootPath);
@@ -1072,41 +1401,74 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             cur = cur.getParentFile();
         }
 
+        // Hide redundant breadcrumb bar at root (Screens 04 & 05 parity)
+        if (chain.size() <= 1) {
+            hsvBreadcrumbs.setVisibility(View.GONE);
+            return;
+        }
+        hsvBreadcrumbs.setVisibility(View.VISIBLE);
+
         int accent = AccentPalette.getAccentColor(activity);
-        int padH = ThemeHelper.dp(activity, 12);
-        int padV = ThemeHelper.dp(activity, 5);
+        int chipH = ThemeHelper.dp(activity, 28);
+        int padH = ThemeHelper.dp(activity, 10);
+        int iconSz = ThemeHelper.dp(activity, 13);
+        int iconGap = ThemeHelper.dp(activity, 5);
+        int secColor = activity.getColor(R.color.text_secondary);
+
         for (int i = 0; i < chain.size(); i++) {
             final File seg = chain.get(i);
             final boolean last = (i == chain.size() - 1);
 
+            LinearLayout chip = new LinearLayout(activity);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(padH, 0, padH, 0);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, chipH);
+            chip.setLayoutParams(clp);
+
+            if (last) {
+                chip.setBackground(FileyThemeEngine.rounded(activity, AccentPalette.getSoftBg(activity), 14f));
+            } else {
+                chip.setBackground(FileyThemeEngine.rounded(activity, activity.getColor(R.color.fy_pill), 14f));
+            }
+
+            if (i == 0) {
+                ImageView homeIcon = new ImageView(activity);
+                homeIcon.setImageResource(R.drawable.ic_fl_phone);
+                homeIcon.setColorFilter(last ? accent : secColor);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(iconSz, iconSz);
+                ilp.rightMargin = iconGap;
+                chip.addView(homeIcon, ilp);
+            }
+
             TextView tv = new TextView(activity);
             tv.setText(i == 0 ? baseTitle : seg.getName());
-            tv.setTextSize(12.5f);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(padH, padV, padH, padV);
-            if (last) {
-                ThemeHelper.tintAccentPill(tv, accent, activity);
-                tv.setTextColor(accent);
-            } else {
-                tv.setBackgroundResource(R.drawable.bg_flagship_btn_tonal);
-                tv.setTextColor(activity.getColor(R.color.text_secondary));
-            }
-            ThemeHelper.applyPressScale(tv);
-            tv.setOnClickListener(v -> {
+            tv.setTextSize(11.5f);
+            tv.setIncludeFontPadding(false);
+            tv.setSingleLine(true);
+            tv.setGravity(Gravity.CENTER_VERTICAL);
+            tv.setTypeface(FileyThemeEngine.getExo2(activity, last ? 700 : 500));
+            tv.setTextColor(last ? accent : secColor);
+            chip.addView(tv);
+
+            ThemeHelper.applyPressScale(chip);
+            chip.setOnClickListener(v -> {
                 if (!last) {
                     String targetP = seg.getAbsolutePath();
                     String targetT = targetP.equals(rootPath) ? baseTitle : seg.getName();
                     navigateToFolder(targetP, targetT, -1);
                 }
             });
-            breadcrumbContainer.addView(tv);
+            breadcrumbContainer.addView(chip);
 
             if (!last) {
                 ImageView sep = new ImageView(activity);
-                sep.setImageResource(R.drawable.ic_kosh_chev_r);
+                sep.setImageResource(R.drawable.ic_fl_right);
                 sep.setColorFilter(activity.getColor(R.color.text_tertiary));
                 LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                         ThemeHelper.dp(activity, 14), ThemeHelper.dp(activity, 14));
+                slp.gravity = Gravity.CENTER_VERTICAL;
                 slp.leftMargin = ThemeHelper.dp(activity, 4);
                 slp.rightMargin = ThemeHelper.dp(activity, 4);
                 breadcrumbContainer.addView(sep, slp);
@@ -1132,7 +1494,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         ShortcutInfo info = new ShortcutInfo.Builder(activity, "folder_" + Math.abs(item.path.hashCode()))
                 .setShortLabel(item.name)
                 .setLongLabel(item.name)
-                .setIcon(Icon.createWithResource(activity, R.drawable.ic_kosh_folder))
+                .setIcon(Icon.createWithResource(activity, R.drawable.ic_fl_folder))
                 .setIntent(launch)
                 .build();
         sm.requestPinShortcut(info, null);
@@ -1183,7 +1545,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
 
     private void showNewFolderDialog() {
         if (!isWritableDirectory()) return;
-        KoshDialog.input(activity, R.drawable.ic_kosh_folder, activity.getString(R.string.action_new_folder),
+        KoshDialog.input(activity, R.drawable.ic_lu_folder_plus, activity.getString(R.string.action_new_folder),
                 activity.getString(R.string.action_new_folder), "", InputType.TYPE_CLASS_TEXT, "Create", name -> {
                     if (name.isEmpty()) return;
                     io.execute(() -> {
@@ -1255,7 +1617,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             return;
         }
         final java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean(false);
-        final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_lock, false,
+        final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_lock, false,
                 "Moving to Safe folder…", true, () -> cancel.set(true));
         io.execute(() -> {
             int n = VaultStore.get(activity).lockFilesSmart(filePaths, cancel,
@@ -1287,7 +1649,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
                 activity.getString(R.string.action_move_to_trash),
                 () -> {
                     final AtomicBoolean cancel = new AtomicBoolean(false);
-                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_trash, false,
+                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_trash, false,
                             "Moving " + paths.size() + (paths.size() == 1 ? " item" : " items") + " to Trash…",
                             false, () -> cancel.set(true));
                     io.execute(() -> {
@@ -1325,7 +1687,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
                 activity.getString(R.string.action_delete_forever),
                 () -> {
                     final AtomicBoolean cancel = new AtomicBoolean(false);
-                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_x, true,
+                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_lu_trash_x, true,
                             "Deleting " + paths.size() + (paths.size() == 1 ? " item…" : " items…"),
                             false, () -> cancel.set(true));
                     io.execute(() -> {
@@ -1400,7 +1762,7 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         File parent = isWritableDirectory() ? new File(currentPath) : first.getParentFile();
         if (parent == null) return;
         String defaultName = (paths.size() == 1 ? first.getName() : "Archive") + ".zip";
-        KoshDialog.input(activity, R.drawable.ic_kosh_archive, activity.getString(R.string.action_compress),
+        KoshDialog.input(activity, R.drawable.ic_lu_file_archive, activity.getString(R.string.action_compress),
                 "Archive name", defaultName, InputType.TYPE_CLASS_TEXT, activity.getString(R.string.action_compress), name -> {
                     if (name.isEmpty()) return;
                     if (!name.toLowerCase().endsWith(".zip")) name += ".zip";
@@ -1421,5 +1783,38 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
 
 
 
+
+
+    private void updateEditorialHeaderMeta(String titleStr) {
+        try {
+            if (tvTitle == null) return;
+            View rootV = toolbarNormal != null ? toolbarNormal : (View) tvTitle.getParent();
+            if (rootV == null) return;
+            TextView tvSub = rootV.findViewById(R.id.tv_folder_subtitle);
+            com.filey.manager.ui.view.SegmentedStorageBar seg = rootV.findViewById(R.id.seg_storage_bar);
+            if (tvSub == null || seg == null) return;
+            String extRoot = android.os.Environment.getExternalStorageDirectory().getAbsolutePath();
+            boolean isRootStorage = "Internal storage".equalsIgnoreCase(titleStr)
+                    || (currentPath != null && currentPath.equals(extRoot));
+            if (isRootStorage) {
+                android.os.StatFs sf = new android.os.StatFs(extRoot);
+                long total = sf.getTotalBytes();
+                long avail = sf.getAvailableBytes();
+                long used = Math.max(0L, total - avail);
+                tvSub.setVisibility(View.VISIBLE);
+                tvSub.setText(com.filey.manager.util.FormatUtils.formatSize(used)
+                        + " of " + com.filey.manager.util.FormatUtils.formatSize(total) + " used");
+                seg.setVisibility(View.VISIBLE);
+                int accentUsed = AccentPalette.getAccentColor(activity);
+                int trackAvail = activity.getColor(R.color.fy_wave_track);
+                seg.setSegments(total,
+                        new com.filey.manager.ui.view.SegmentedStorageBar.Segment(used, accentUsed),
+                        new com.filey.manager.ui.view.SegmentedStorageBar.Segment(avail, trackAvail));
+                if (hsvBreadcrumbs != null) hsvBreadcrumbs.setVisibility(View.GONE);
+            } else {
+                seg.setVisibility(View.GONE);
+            }
+        } catch (Exception ignored) {}
+    }
 
 }

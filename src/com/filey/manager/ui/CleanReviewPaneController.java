@@ -1,5 +1,7 @@
 package com.filey.manager.ui;
 
+
+import com.filey.manager.util.FileyThemeEngine;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -95,6 +97,8 @@ public class CleanReviewPaneController {
 
     private GridView gvItems;
     private ListView lvItems;
+    private LinearLayout reviewScrollHeader;
+    private CategoryFastScroller fastScroller;
     private TextView tvEmpty, tvSelectAll;
     private KoshCheckCircle chkSelectAll;
     private ImageView btnViewMode, btnSort;
@@ -116,6 +120,7 @@ public class CleanReviewPaneController {
     private final ArrayDeque<String> uninstallQueue = new ArrayDeque<>();
 
     private GridFileAdapter gridAdapter;
+    private GridRow3ColAdapter gridRowAdapter;
     private ListFileAdapter listAdapter;
     private DuplicateGroupAdapter duplicateAdapter;
     private UnusedAppsAdapter appsAdapter;
@@ -124,10 +129,18 @@ public class CleanReviewPaneController {
         this.activity = activity;
         this.onBack = onBack;
         this.rootView = LayoutInflater.from(activity).inflate(R.layout.activity_clean_review, parent, false);
+        AccentPalette.applyToTree(this.rootView);
 
         tvTitle = rootView.findViewById(R.id.tv_review_title);
         gvItems = rootView.findViewById(R.id.gv_review_items);
         lvItems = rootView.findViewById(R.id.lv_review_items);
+        reviewScrollHeader = new LinearLayout(activity);
+        reviewScrollHeader.setOrientation(LinearLayout.VERTICAL);
+        reviewScrollHeader.setLayoutParams(new android.widget.AbsListView.LayoutParams(
+                android.widget.AbsListView.LayoutParams.MATCH_PARENT,
+                android.widget.AbsListView.LayoutParams.WRAP_CONTENT));
+        lvItems.addHeaderView(reviewScrollHeader, null, false);
+        fastScroller = rootView.findViewById(R.id.review_fast_scroller);
         tvEmpty = rootView.findViewById(R.id.tv_review_empty);
         tvSelectAll = rootView.findViewById(R.id.tv_review_select_all);
         chkSelectAll = rootView.findViewById(R.id.chk_review_select_all);
@@ -169,6 +182,7 @@ public class CleanReviewPaneController {
         appsAdapter = new UnusedAppsAdapter();
         duplicateAdapter = new DuplicateGroupAdapter();
         gridAdapter = new GridFileAdapter();
+        gridRowAdapter = new GridRow3ColAdapter();
         listAdapter = new ListFileAdapter();
 
         btnTrash.setOnClickListener(v -> confirmMoveToTrash());
@@ -218,16 +232,26 @@ public class CleanReviewPaneController {
             btnViewMode.setVisibility(View.GONE);
             groupFileActions.setVisibility(View.GONE);
             btnUninstall.setVisibility(View.VISIBLE);
+            reparentReviewHeader(true);
             lvItems.setAdapter(appsAdapter);
             lvItems.setVisibility(View.VISIBLE);
             gvItems.setVisibility(View.GONE);
+            if (fastScroller != null) {
+                fastScroller.setMinItemsToShow(5);
+                fastScroller.attach(lvItems, pos -> (pos + 1) + "/" + Math.max(1, lvItems.getCount()));
+            }
         } else if (isDuplicatesMode) {
             btnViewMode.setVisibility(View.GONE);
             groupFileActions.setVisibility(View.VISIBLE);
             btnUninstall.setVisibility(View.GONE);
+            reparentReviewHeader(true);
             lvItems.setAdapter(duplicateAdapter);
             lvItems.setVisibility(View.VISIBLE);
             gvItems.setVisibility(View.GONE);
+            if (fastScroller != null) {
+                fastScroller.setMinItemsToShow(5);
+                fastScroller.attach(lvItems, pos -> (pos + 1) + "/" + Math.max(1, lvItems.getCount()));
+            }
         } else {
             btnViewMode.setVisibility(View.VISIBLE);
             groupFileActions.setVisibility(View.VISIBLE);
@@ -272,16 +296,45 @@ public class CleanReviewPaneController {
         return "Junk files";
     }
 
+    private void reparentReviewHeader(boolean toList) {
+        ViewGroup target = toList ? reviewScrollHeader : (ViewGroup) rootView.findViewById(R.id.review_pinned_slot);
+        if (target == null) return;
+        int[] ids = { R.id.hsv_review_chips, R.id.row_review_select_all };
+        for (int id : ids) {
+            View v = rootView.findViewById(id);
+            if (v != null && v.getParent() != target) {
+                if (v.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) v.getParent()).removeView(v);
+                }
+                target.addView(v);
+            }
+        }
+        View slot = rootView.findViewById(R.id.review_pinned_slot);
+        if (slot != null) slot.setVisibility(toList ? View.GONE : View.VISIBLE);
+    }
+
     private void applyViewMode() {
         if (isUnusedAppsMode || isDuplicatesMode) return;
-        btnViewMode.setImageResource(isGridMode ? R.drawable.ic_kosh_list : R.drawable.ic_kosh_grid);
-        gvItems.setVisibility(isGridMode ? View.VISIBLE : View.GONE);
-        lvItems.setVisibility(isGridMode ? View.GONE : View.VISIBLE);
+        btnViewMode.setImageResource(isGridMode ? R.drawable.ic_lu_list : R.drawable.ic_lu_layout_grid);
+        reparentReviewHeader(true);
+        gvItems.setVisibility(View.GONE);
+        lvItems.setVisibility(View.VISIBLE);
+        lvItems.setDividerHeight(isGridMode ? 0 : ThemeHelper.dp(activity, 4f));
+        lvItems.setAdapter(isGridMode ? gridRowAdapter : listAdapter);
+        if (fastScroller != null) {
+            fastScroller.setMinItemsToShow(5);
+            fastScroller.attach(lvItems, pos -> {
+                int idx = Math.max(0, pos - lvItems.getHeaderViewsCount());
+                int itemPos = isGridMode ? Math.min(items.size(), idx * 3 + 1) : Math.min(items.size(), idx + 1);
+                return Math.max(1, itemPos) + "/" + Math.max(1, items.size());
+            });
+        }
         notifyAdapters();
     }
 
     private void notifyAdapters() {
         if (gridAdapter != null) gridAdapter.notifyDataSetChanged();
+        if (gridRowAdapter != null) gridRowAdapter.notifyDataSetChanged();
         if (listAdapter != null) listAdapter.notifyDataSetChanged();
         if (duplicateAdapter != null) duplicateAdapter.notifyDataSetChanged();
         if (appsAdapter != null) appsAdapter.notifyDataSetChanged();
@@ -446,7 +499,7 @@ public class CleanReviewPaneController {
     private void showSortDialog() {
         if (isUnusedAppsMode) {
             String[] opts = {"Largest first", "Least recently used", "Name (A\u2013Z)"};
-            KoshDialog.choices(activity, R.drawable.ic_kosh_sort, "Sort apps", opts, null, idx -> {
+            KoshDialog.choices(activity, R.drawable.ic_fl_sort, "Sort apps", opts, null, idx -> {
                 if (idx == 0) sortMode = SORT_SIZE_DESC;
                 else if (idx == 1) sortMode = SORT_DATE_ASC;
                 else sortMode = SORT_NAME_ASC;
@@ -455,7 +508,7 @@ public class CleanReviewPaneController {
             });
         } else if (isDuplicatesMode) {
             String[] opts = {"Largest first", "Smallest first", "Name (A\u2013Z)"};
-            KoshDialog.choices(activity, R.drawable.ic_kosh_sort, "Sort duplicates", opts, null, idx -> {
+            KoshDialog.choices(activity, R.drawable.ic_fl_sort, "Sort duplicates", opts, null, idx -> {
                 if (idx == 0) sortMode = SORT_SIZE_DESC;
                 else if (idx == 1) sortMode = SORT_SIZE_ASC;
                 else sortMode = SORT_NAME_ASC;
@@ -463,8 +516,10 @@ public class CleanReviewPaneController {
                 notifyAdapters();
             });
         } else {
-            String[] opts = {"Largest first", "Smallest first", "Newest first", "Oldest first", "Name (A\u2013Z)"};
-            KoshDialog.choices(activity, R.drawable.ic_kosh_sort, "Sort files", opts, null, idx -> {
+            String[] rawOpts = {"Largest first", "Smallest first", "Newest first", "Oldest first", "Name (A\u2013Z)"};
+            String[] opts = new String[rawOpts.length];
+            for (int i = 0; i < rawOpts.length; i++) opts[i] = (i == sortMode ? rawOpts[i] + "  \u2713" : rawOpts[i]);
+            KoshDialog.choices(activity, R.drawable.ic_fl_sort, "Sort files", opts, null, idx -> {
                 sortMode = idx;
                 sortFiles(items);
                 notifyAdapters();
@@ -551,7 +606,7 @@ public class CleanReviewPaneController {
         int mutedBg = activity.getColor(R.color.bg_card_elevated);
         int mutedFg = activity.getColor(R.color.text_tertiary);
         int rim = activity.getColor(R.color.surface_rim_strong);
-        int brick = activity.getColor(R.color.kosh_brick);
+        int brick = AccentPalette.getAccentColor(activity);
         float radius = ThemeHelper.dp(activity, 23);
 
         int count = isUnusedAppsMode ? selectedPackages.size() : selectedPaths.size();
@@ -574,11 +629,35 @@ public class CleanReviewPaneController {
         }
 
         chkSelectAll.setChecked(allChecked);
-        if (hasSel) {
-            tvSelectAll.setText(count + " selected \u00B7 " + FormatUtils.formatSize(bytes));
-        } else {
-            tvSelectAll.setText(isDuplicatesMode ? "All duplicates" : "All items");
+        TextView tvSelCnt = rootView.findViewById(R.id.tv_review_sel_count);
+        TextView tvSelSz = rootView.findViewById(R.id.tv_review_sel_size);
+        if (tvSelCnt != null) tvSelCnt.setText(count + " selected");
+        if (tvSelSz != null) tvSelSz.setText(FormatUtils.formatSize(bytes));
+        TextView tvSub = rootView.findViewById(R.id.tv_review_subtitle);
+        if (tvSub != null && !items.isEmpty()) {
+            long totB = 0L;
+            for (FileItem fi : items) if (fi != null) totB += fi.size;
+            tvSub.setText(items.size() + " files \u00B7 " + FormatUtils.formatSize(totB));
+            tvSub.setVisibility(View.VISIBLE);
         }
+        TextView chipLargest = rootView.findViewById(R.id.chip_review_largest);
+        if (chipLargest != null) {
+            int softBg = AccentPalette.getSoftBg(activity);
+            chipLargest.setBackground(ThemeHelper.rippleRounded(activity, softBg, 11f));
+            int chipCol = ThemeHelper.contrastColorFor(softBg);
+            chipLargest.setTextColor(chipCol);
+            ThemeHelper.setCenteredIconText(chipLargest, R.drawable.ic_lu_arrow_down_wide, chipCol, "Largest first", 15, 6);
+        }
+        int chipIdleCol = activity.getColor(R.color.text_primary);
+        TextView chipOldest = rootView.findViewById(R.id.chip_review_oldest);
+        if (chipOldest != null) {
+            ThemeHelper.setCenteredIconText(chipOldest, R.drawable.ic_fl_clock, chipIdleCol, "Oldest", 15, 6);
+        }
+        TextView chip30d = rootView.findViewById(R.id.chip_review_30d);
+        if (chip30d != null) {
+            ThemeHelper.setCenteredIconText(chip30d, R.drawable.ic_lu_calendar, chipIdleCol, "30+ days", 15, 6);
+        }
+        tvSelectAll.setText("");
 
         if (isUnusedAppsMode) {
             GradientDrawable uBg = new GradientDrawable();
@@ -607,7 +686,7 @@ public class CleanReviewPaneController {
         trashBg.setCornerRadius(radius);
         if (hasSel) {
             trashBg.setColor(accent);
-            tvTrash.setText("Move to Trash (" + FormatUtils.formatSize(bytes) + ")");
+            tvTrash.setText("Move to Trash");
             tvTrash.setTextColor(onAccent);
             ivTrash.setColorFilter(onAccent);
             btnTrash.setAlpha(1f);
@@ -621,20 +700,20 @@ public class CleanReviewPaneController {
         btnTrash.setBackground(trashBg);
         btnTrash.setEnabled(hasSel);
 
-        // Delete permanently outlined danger pill
+        // Compact filled dark-red Delete pill (Screen 14 exact — zero clipping!)
         GradientDrawable delBg = new GradientDrawable();
         delBg.setCornerRadius(radius);
         if (hasSel) {
-            delBg.setColor((brick & 0x00FFFFFF) | 0x16000000);
-            delBg.setStroke(ThemeHelper.dp(activity, 1), (brick & 0x00FFFFFF) | 0x66000000);
-            tvDelete.setText("Delete permanently (" + FormatUtils.formatSize(bytes) + ")");
-            tvDelete.setTextColor(brick);
-            ivDelete.setColorFilter(brick);
+            boolean darkDel = ThemeHelper.isNightActive(activity);
+            delBg.setColor(darkDel ? activity.getColor(R.color.fy_danger_bg) : AccentPalette.getSoftBg(activity));
+            int delFg = darkDel ? activity.getColor(R.color.fy_danger_fg) : AccentPalette.getAccentColor(activity);
+            tvDelete.setText("Delete");
+            tvDelete.setTextColor(delFg);
+            ivDelete.setColorFilter(delFg);
             btnDelete.setAlpha(1f);
         } else {
-            delBg.setColor(Color.TRANSPARENT);
-            delBg.setStroke(ThemeHelper.dp(activity, 1), rim);
-            tvDelete.setText("Delete permanently");
+            delBg.setColor(mutedBg);
+            tvDelete.setText("Delete");
             tvDelete.setTextColor(mutedFg);
             ivDelete.setColorFilter(mutedFg);
             btnDelete.setAlpha(0.7f);
@@ -647,14 +726,14 @@ public class CleanReviewPaneController {
         if (selectedPaths.isEmpty()) return;
         int n = selectedPaths.size();
         long bytes = computeSelectedBytes();
-        KoshDialog.confirm(activity, R.drawable.ic_kosh_trash, false,
+        KoshDialog.confirm(activity, R.drawable.ic_fl_trash, false,
                 "Move " + n + (n == 1 ? " item" : " items") + " to Trash?",
                 FormatUtils.formatSize(bytes) + " will be moved to Trash and can be restored within 30 days.",
                 "Move to Trash",
                 () -> {
                     List<String> sel = new ArrayList<>(selectedPaths);
                     final AtomicBoolean cancel = new AtomicBoolean(false);
-                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_trash, false,
+                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_trash, false,
                             "Moving " + sel.size() + (sel.size() == 1 ? " item" : " items") + " to Trash…",
                             false, () -> cancel.set(true));
                     io.execute(() -> {
@@ -685,14 +764,14 @@ public class CleanReviewPaneController {
         if (selectedPaths.isEmpty()) return;
         int n = selectedPaths.size();
         long bytes = computeSelectedBytes();
-        KoshDialog.confirm(activity, R.drawable.ic_kosh_trash, true,
+        KoshDialog.confirm(activity, R.drawable.ic_fl_trash, true,
                 "Delete " + n + (n == 1 ? " item" : " items") + " permanently?",
                 FormatUtils.formatSize(bytes) + " will be permanently erased from storage. This cannot be undone.",
                 "Delete forever",
                 () -> {
                     List<String> sel = new ArrayList<>(selectedPaths);
                     final AtomicBoolean cancel = new AtomicBoolean(false);
-                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_kosh_x, true,
+                    final KoshProgressSheet sheet = KoshProgressSheet.show(activity, R.drawable.ic_fl_close, true,
                             "Deleting " + sel.size() + (sel.size() == 1 ? " item…" : " items…"),
                             false, () -> cancel.set(true));
                     io.execute(() -> {
@@ -766,7 +845,7 @@ public class CleanReviewPaneController {
         if (selectedPackages.isEmpty()) return;
         int n = selectedPackages.size();
         long bytes = computeSelectedBytes();
-        KoshDialog.confirm(activity, R.drawable.ic_kosh_apps, true,
+        KoshDialog.confirm(activity, R.drawable.ic_fl_apps, true,
                 "Uninstall " + n + (n == 1 ? " app?" : " apps?"),
                 "Android will prompt you to confirm uninstalling each selected app ("
                         + FormatUtils.formatSize(bytes) + ").",
@@ -932,7 +1011,7 @@ public class CleanReviewPaneController {
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 preview.addView(iv, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                ThumbnailLoader.load(activity, item, iv, R.drawable.ic_kosh_image);
+                ThumbnailLoader.load(activity, item, iv, R.drawable.ic_fl_image);
             } else if (lower.endsWith(".pdf")) {
                 TextView tvPdf = new TextView(activity);
                 tvPdf.setText("PDF");
@@ -941,7 +1020,7 @@ public class CleanReviewPaneController {
                 tvPdf.setTypeface(Typeface.DEFAULT_BOLD);
                 tvPdf.setGravity(Gravity.CENTER);
                 GradientDrawable pbg = new GradientDrawable();
-                pbg.setColor(activity.getColor(R.color.kosh_brick));
+                pbg.setColor(AccentPalette.getAccentColor(activity));
                 pbg.setCornerRadius(ThemeHelper.dp(activity, 6));
                 tvPdf.setBackground(pbg);
                 preview.addView(tvPdf, new FrameLayout.LayoutParams(
@@ -950,8 +1029,8 @@ public class CleanReviewPaneController {
                 ImageView iv = new ImageView(activity);
                 iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 if (lower.endsWith(".apk")) {
-                    iv.setImageResource(R.drawable.ic_kosh_apps);
-                    ThumbnailLoader.load(activity, item, iv, R.drawable.ic_kosh_apps);
+                    iv.setImageResource(R.drawable.ic_fl_apps);
+                    ThumbnailLoader.load(activity, item, iv, R.drawable.ic_fl_apps);
                 } else {
                     iv.setImageResource(FormatUtils.iconForMime(false, item.mimeType, item.name));
                     iv.setColorFilter(activity.getColor(R.color.text_secondary));
@@ -990,10 +1069,10 @@ public class CleanReviewPaneController {
                 playCircle.setShape(GradientDrawable.OVAL);
                 playCircle.setColor(0xEEFFFFFF);
                 btnPreview.setBackground(playCircle);
-                btnPreview.setImageResource(R.drawable.ic_kosh_play);
+                btnPreview.setImageResource(R.drawable.ic_fl_play);
                 btnPreview.setColorFilter(0xFF111111);
             } else {
-                btnPreview.setImageResource(R.drawable.ic_kosh_external);
+                btnPreview.setImageResource(R.drawable.ic_lu_external_link);
                 btnPreview.setColorFilter(Color.WHITE);
             }
             btnPreview.setOnClickListener(v -> FileRouter.open(activity, item, siblings));
@@ -1132,7 +1211,7 @@ public class CleanReviewPaneController {
                 tvPdfBadge.setTypeface(Typeface.DEFAULT_BOLD);
                 tvPdfBadge.setGravity(Gravity.CENTER);
                 GradientDrawable pbg = new GradientDrawable();
-                pbg.setColor(activity.getColor(R.color.kosh_brick));
+                pbg.setColor(AccentPalette.getAccentColor(activity));
                 pbg.setCornerRadius(ThemeHelper.dp(activity, 6));
                 tvPdfBadge.setBackground(pbg);
                 nonMediaBox.addView(tvPdfBadge, new LinearLayout.LayoutParams(
@@ -1153,43 +1232,32 @@ public class CleanReviewPaneController {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
                 // Top dark gradient scrim with Checkbox | Size | Play/Expand
-                LinearLayout topScrim = new LinearLayout(activity);
-                topScrim.setOrientation(LinearLayout.HORIZONTAL);
-                topScrim.setGravity(Gravity.CENTER_VERTICAL);
-                GradientDrawable scrimBg = new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0xC4000000, 0x44000000, 0x00000000});
-                topScrim.setBackground(scrimBg);
-                int sh = ThemeHelper.dp(activity, 6);
-                topScrim.setPadding(sh, sh, sh, ThemeHelper.dp(activity, 10));
-
+                // Screen 14 exact: Check circle at TOP-RIGHT + Dark pill size at BOTTOM-LEFT (zero clutter)
                 KoshCheckCircle chk = new KoshCheckCircle(activity);
                 chk.setOnMediaOverlay(true);
-                topScrim.addView(chk, new LinearLayout.LayoutParams(
-                        ThemeHelper.dp(activity, 22), ThemeHelper.dp(activity, 22)));
+                FrameLayout.LayoutParams chklp = new FrameLayout.LayoutParams(
+                        ThemeHelper.dp(activity, 24), ThemeHelper.dp(activity, 24), Gravity.TOP | Gravity.END);
+                chklp.topMargin = ThemeHelper.dp(activity, 7);
+                chklp.setMarginEnd(ThemeHelper.dp(activity, 7));
+                root.addView(chk, chklp);
 
                 TextView tvSize = new TextView(activity);
                 tvSize.setTextColor(Color.WHITE);
-                tvSize.setTextSize(11.5f);
+                tvSize.setTextSize(11f);
                 tvSize.setTypeface(Typeface.DEFAULT_BOLD);
                 tvSize.setMaxLines(1);
                 tvSize.setEllipsize(TextUtils.TruncateAt.END);
-                tvSize.setGravity(Gravity.CENTER);
-                tvSize.setShadowLayer(3f, 0f, 1f, 0xAA000000);
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                slp.leftMargin = ThemeHelper.dp(activity, 3);
-                slp.rightMargin = ThemeHelper.dp(activity, 3);
-                topScrim.addView(tvSize, slp);
+                tvSize.setBackground(FileyThemeEngine.rounded(activity, 0xCC0B1211, 10f));
+                tvSize.setPadding(ThemeHelper.dp(activity, 8f), ThemeHelper.dp(activity, 3f),
+                        ThemeHelper.dp(activity, 8f), ThemeHelper.dp(activity, 3f));
+                FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+                slp.setMarginStart(ThemeHelper.dp(activity, 7));
+                slp.bottomMargin = ThemeHelper.dp(activity, 7);
+                root.addView(tvSize, slp);
 
                 ImageView btnPreview = new ImageView(activity);
-                btnPreview.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                int pPad = ThemeHelper.dp(activity, 4);
-                btnPreview.setPadding(pPad, pPad, pPad, pPad);
-                topScrim.addView(btnPreview, new LinearLayout.LayoutParams(
-                        ThemeHelper.dp(activity, 24), ThemeHelper.dp(activity, 24)));
-
-                root.addView(topScrim, new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(activity, 42), Gravity.TOP));
+                btnPreview.setVisibility(View.GONE);
 
                 // Selection border overlay
                 View selBorder = new View(activity);
@@ -1223,6 +1291,10 @@ public class CleanReviewPaneController {
                 root.setOnClickListener(v -> {
                     if (holderRef.boundItem != null) toggleFileSelection(holderRef.boundItem.path);
                 });
+                root.setOnLongClickListener(v -> {
+                    if (holderRef.boundItem != null) FileRouter.open(activity, holderRef.boundItem, items);
+                    return true;
+                });
                 root.setTag(h);
                 convertView = root;
             } else {
@@ -1243,7 +1315,7 @@ public class CleanReviewPaneController {
             if (isMedia || isPdf) {
                 if (h.ivThumb.getVisibility() != View.VISIBLE) h.ivThumb.setVisibility(View.VISIBLE);
                 if (h.nonMediaBox.getVisibility() != View.GONE) h.nonMediaBox.setVisibility(View.GONE);
-                ThumbnailLoader.load(activity, item, h.ivThumb, isPdf ? R.drawable.ic_kosh_file : R.drawable.ic_kosh_image);
+                ThumbnailLoader.load(activity, item, h.ivThumb, isPdf ? R.drawable.ic_fl_doc : R.drawable.ic_fl_image);
             } else {
                 if (h.ivThumb.getVisibility() != View.GONE) h.ivThumb.setVisibility(View.GONE);
                 if (h.nonMediaBox.getVisibility() != View.VISIBLE) h.nonMediaBox.setVisibility(View.VISIBLE);
@@ -1252,12 +1324,12 @@ public class CleanReviewPaneController {
                 if (h.tvPdfBadge.getVisibility() != View.GONE) h.tvPdfBadge.setVisibility(View.GONE);
                 if (lower.endsWith(".apk")) {
                     h.ivCenterIcon.clearColorFilter();
-                    h.ivCenterIcon.setImageResource(R.drawable.ic_kosh_apps);
-                    ThumbnailLoader.load(activity, item, h.ivCenterIcon, R.drawable.ic_kosh_apps);
+                    h.ivCenterIcon.setImageResource(R.drawable.ic_fl_apps);
+                    ThumbnailLoader.load(activity, item, h.ivCenterIcon, R.drawable.ic_fl_apps);
                 } else if (item.isAudio()) {
                     h.ivCenterIcon.clearColorFilter();
-                    h.ivCenterIcon.setImageResource(R.drawable.ic_kosh_music);
-                    ThumbnailLoader.load(activity, item, h.ivCenterIcon, R.drawable.ic_kosh_music);
+                    h.ivCenterIcon.setImageResource(R.drawable.ic_fl_music);
+                    ThumbnailLoader.load(activity, item, h.ivCenterIcon, R.drawable.ic_fl_music);
                 } else {
                     h.ivCenterIcon.setImageResource(FormatUtils.iconForMime(false, item.mimeType, item.name));
                     h.ivCenterIcon.setColorFilter(activity.getColor(R.color.text_secondary));
@@ -1269,11 +1341,11 @@ public class CleanReviewPaneController {
                 h.lastVideoMode = vidMode;
                 if (vidMode == 1) {
                     h.btnPreview.setBackground(h.playCircle);
-                    h.btnPreview.setImageResource(R.drawable.ic_kosh_play);
+                    h.btnPreview.setImageResource(R.drawable.ic_fl_play);
                     h.btnPreview.setColorFilter(0xFF111111);
                 } else {
                     h.btnPreview.setBackground(null);
-                    h.btnPreview.setImageResource(R.drawable.ic_kosh_external);
+                    h.btnPreview.setImageResource(R.drawable.ic_lu_external_link);
                     h.btnPreview.setColorFilter(Color.WHITE);
                 }
             }
@@ -1354,7 +1426,7 @@ public class CleanReviewPaneController {
                 tvPdf.setTypeface(Typeface.DEFAULT_BOLD);
                 tvPdf.setGravity(Gravity.CENTER);
                 GradientDrawable pbg = new GradientDrawable();
-                pbg.setColor(activity.getColor(R.color.kosh_brick));
+                pbg.setColor(AccentPalette.getAccentColor(activity));
                 pbg.setCornerRadius(ThemeHelper.dp(activity, 5));
                 tvPdf.setBackground(pbg);
                 thumbBox.addView(tvPdf, new FrameLayout.LayoutParams(
@@ -1427,7 +1499,7 @@ public class CleanReviewPaneController {
                 h.ivThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 if (h.ivIcon.getVisibility() != View.GONE) h.ivIcon.setVisibility(View.GONE);
                 if (h.tvPdf.getVisibility() != View.GONE) h.tvPdf.setVisibility(View.GONE);
-                ThumbnailLoader.load(activity, item, h.ivThumb, R.drawable.ic_kosh_image);
+                ThumbnailLoader.load(activity, item, h.ivThumb, R.drawable.ic_fl_image);
             } else if (lower.endsWith(".pdf")) {
                 if (h.ivThumb.getVisibility() != View.GONE) h.ivThumb.setVisibility(View.GONE);
                 if (h.ivIcon.getVisibility() != View.GONE) h.ivIcon.setVisibility(View.GONE);
@@ -1437,7 +1509,7 @@ public class CleanReviewPaneController {
                 if (h.ivIcon.getVisibility() != View.GONE) h.ivIcon.setVisibility(View.GONE);
                 if (h.tvPdf.getVisibility() != View.GONE) h.tvPdf.setVisibility(View.GONE);
                 h.ivThumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                ThumbnailLoader.load(activity, item, h.ivThumb, R.drawable.ic_kosh_apps);
+                ThumbnailLoader.load(activity, item, h.ivThumb, R.drawable.ic_fl_apps);
             } else {
                 if (h.ivThumb.getVisibility() != View.GONE) h.ivThumb.setVisibility(View.GONE);
                 if (h.ivIcon.getVisibility() != View.VISIBLE) h.ivIcon.setVisibility(View.VISIBLE);
@@ -1560,7 +1632,7 @@ public class CleanReviewPaneController {
                 h.ivApp.clearColorFilter();
                 h.ivApp.setImageDrawable(cached);
             } else {
-                h.ivApp.setImageResource(R.drawable.ic_kosh_apps);
+                h.ivApp.setImageResource(R.drawable.ic_fl_apps);
                 h.ivApp.setColorFilter(AccentPalette.getAccentColor(activity));
                 final String pkg = app.packageName;
                 final ImageView targetIv = h.ivApp;
@@ -1595,5 +1667,50 @@ public class CleanReviewPaneController {
 
     public void destroy() {
         io.shutdownNow();
+    }
+
+    private final class GridRow3ColAdapter extends BaseAdapter {
+        @Override public int getCount() { return (items.size() + 2) / 3; }
+        @Override public Object getItem(int position) { return position; }
+        @Override public long getItemId(int position) { return position; }
+
+        @Override
+        public View getView(int rowPos, View convertView, ViewGroup parent) {
+            LinearLayout row;
+            int gap = ThemeHelper.dp(activity, 6f);
+            if (convertView instanceof LinearLayout && "grid3row".equals(convertView.getTag())) {
+                row = (LinearLayout) convertView;
+            } else {
+                row = new LinearLayout(activity);
+                row.setTag("grid3row");
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(0, 0, 0, gap);
+                row.setLayoutParams(new android.widget.AbsListView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                for (int c = 0; c < 3; c++) {
+                    FrameLayout cellHost = new FrameLayout(activity);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (c > 0) lp.setMarginStart(gap);
+                    row.addView(cellHost, lp);
+                }
+            }
+            for (int c = 0; c < 3; c++) {
+                FrameLayout cellHost = (FrameLayout) row.getChildAt(c);
+                int idx = rowPos * 3 + c;
+                if (idx < items.size()) {
+                    cellHost.setVisibility(View.VISIBLE);
+                    View existing = cellHost.getChildCount() > 0 ? cellHost.getChildAt(0) : null;
+                    View bound = gridAdapter.getView(idx, existing, cellHost);
+                    if (bound.getParent() != cellHost) {
+                        cellHost.removeAllViews();
+                        cellHost.addView(bound, new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    }
+                } else {
+                    cellHost.setVisibility(View.INVISIBLE);
+                }
+            }
+            return row;
+        }
     }
 }

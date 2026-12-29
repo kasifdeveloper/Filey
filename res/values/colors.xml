@@ -1,56 +1,161 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Crisp Solid Flagship Light Surface (Zero muddy shadow) -->
-    <color name="bg_primary">#F4F6F5</color>
+    <!-- Filey v5 Material 3 Expressive Light (Clean Neutral Porcelain Tonal System) -->
+    <color name="bg_primary">#F2F3F5</color>
     <color name="bg_surface">#FFFFFF</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="bg_card_pressed">#E9EEEC</color>
-    <color name="bg_pill">#FFFFFF</color>
-    <color name="bg_float_dock">#FFFFFF</color>
-    <color name="bg_card_elevated">#FFFFFF</color>
-    <color name="surface_rim">#E4E9E6</color>
-    <color name="surface_rim_strong">#D4DCD8</color>
-    <color name="bg_nav_bar">#F4F6F5</color>
-    <color name="bg_nav_indicator">#EFE6D5</color>
-    <color name="bg_drawer">#F4F6F5</color>
-    <color name="scrim">#59000000</color>
-    <color name="divider">#E6EBE8</color>
-    <color name="divider_strong">#D2D9D5</color>
+    <color name="bg_card_pressed">#E8EAEE</color>
+    <color name="bg_pill">#EAECEF</color>
+    <color name="bg_float_dock">#006A66</color>
+    <color name="bg_card_elevated">#FAFAFB</color>
+    <color name="surface_rim">#E1E3E6</color>
+    <color name="surface_rim_strong">#CDD1D6</color>
+    <color name="bg_nav_bar">#F2F3F5</color>
+    <color name="bg_nav_indicator">#D0ECE9</color>
+    <color name="bg_drawer">#F7F8FA</color>
+    <color name="scrim">#73000000</color>
+    <color name="divider">#E6E8EC</color>
+    <color name="divider_strong">#D3D7DC</color>
 
-    <color name="text_primary">#141716</color>
-    <color name="text_secondary">#555C58</color>
-    <color name="text_tertiary">#707773</color>
-    <color name="text_on_accent">#FFFCF4</color>
-    <color name="chip_on_bg">#141716</color>
-    <color name="chip_on_text">#F4F6F5</color>
+    <!-- Filey v5 Expressive Semantic Tokens (Light) -->
+    <color name="fy_canvas">#F2F3F5</color>
+    <color name="fy_drawer">#F7F8FA</color>
+    <color name="fy_card">#FFFFFF</color>
+    <color name="fy_sheet">#FAFAFB</color>
+    <color name="fy_pill">#EAECEF</color>
+    <color name="fy_hero_container">#006A66</color>
+    <color name="fy_hero_text">#FFFFFF</color>
+    <color name="fy_hero_sub">#CCF5F1</color>
+    <color name="fy_active_pill">#D0ECE9</color>
+    <color name="fy_accent">#006A66</color>
+    <color name="fy_accent_bright">#00827D</color>
+    <color name="fy_on_accent">#FFFFFF</color>
+    <color name="fy_on_accent_deep">#FFFFFF</color>
+    <color name="fy_danger_bg">#FDE8E6</color>
+    <color name="fy_danger_container">#F7CFCB</color>
+    <color name="fy_danger_fg">#B3261E</color>
+    <color name="fy_wave_track">#CFD3D8</color>
 
-    <!-- Default Accent: Deep Brass -->
-    <color name="accent_blue">#8B6A2E</color>
-    <color name="accent_blue_soft">#EFE6D5</color>
+    <color name="text_primary">#16181D</color>
+    <color name="text_secondary">#525760</color>
+    <color name="text_tertiary">#767C86</color>
+    <color name="text_on_accent">#FFFFFF</color>
+    <color name="chip_on_bg">#006A66</color>
+    <color name="chip_on_text">#FFFFFF</color>
 
-    <!-- Kosh 6 Muted Earth-Tone Accents (Light) -->
+    <!-- Default Accent: Expressive Teal -->
+    <color name="accent_blue">#006A66</color>
+    <color name="accent_blue_soft">#D0ECE9</color>
+
+    <!-- 7 Expressive Accents (Light) + Legacy Aliases -->
+    <color name="fy_accent_teal">#006A66</color>
+    <color name="fy_accent_sand">#8B6A2E</color>
+    <color name="fy_accent_sage">#4C7050</color>
+    <color name="fy_accent_blue">#466487</color>
+    <color name="fy_accent_lilac">#75577C</color>
+    <color name="fy_accent_clay">#8F5838</color>
+    <color name="fy_accent_rose">#98463B</color>
+
     <color name="kosh_brass">#8B6A2E</color>
-    <color name="kosh_sage">#5E7A63</color>
-    <color name="kosh_slate">#5C7590</color>
-    <color name="kosh_mauve">#7C6285</color>
-    <color name="kosh_clay">#9A6543</color>
-    <color name="kosh_brick">#9C4B3D</color>
+    <color name="kosh_sage">#4C7050</color>
+    <color name="kosh_slate">#466487</color>
+    <color name="kosh_mauve">#75577C</color>
+    <color name="kosh_clay">#8F5838</color>
+    <color name="kosh_brick">#98463B</color>
 
-    <color name="cat_downloads">#5C7590</color>
-    <color name="cat_images">#9C4B3D</color>
-    <color name="cat_videos">#9A6543</color>
-    <color name="cat_audio">#7C6285</color>
-    <color name="cat_documents">#5E7A63</color>
-    <color name="cat_apps">#5C7590</color>
+    <!-- Semantic Category Badge Colors -->
+    <color name="cat_downloads">#284777</color>
+    <color name="cat_downloads_bg">#DCE6F7</color>
+    <color name="cat_images">#983830</color>
+    <color name="cat_images_bg">#FBE0DD</color>
+    <color name="cat_videos">#8A5000</color>
+    <color name="cat_videos_bg">#FBEAD2</color>
+    <color name="cat_audio">#5A3B99</color>
+    <color name="cat_audio_bg">#EAE1FA</color>
+    <color name="cat_documents">#275D31</color>
+    <color name="cat_documents_bg">#DCF0DF</color>
+    <color name="cat_apps">#006A66</color>
+    <color name="cat_apps_bg">#D4F0EC</color>
     <color name="cat_favorites">#8B6A2E</color>
-    <color name="cat_vault">#8B6A2E</color>
+    <color name="cat_vault">#006A66</color>
 
-    <color name="bar_track">#E4E9E6</color>
-    <color name="bar_fill">#8B6A2E</color>
-    <color name="bar_warn">#9A6543</color>
-    <color name="bar_danger">#9C4B3D</color>
+    <color name="bar_track">#E1E3E6</color>
+    <color name="bar_fill">#006A66</color>
+    <color name="bar_warn">#8F5838</color>
+    <color name="bar_danger">#B3261E</color>
 
-    <color name="paper_canvas">#FAFBF9</color>
-    <color name="launcher_bg">#101211</color>
-    <color name="bg_card_ripple">#0D000000</color>
+    <color name="paper_canvas">#FAFAFB</color>
+    <color name="launcher_bg">#0B1211</color>
+    <color name="bg_card_ripple">#14000000</color>
+    <color name="fy_outline_soft">#1416181D</color>
+    <color name="fy_hero_sub_pill">#005754</color>
+    <color name="fy_chip_stroke">#C4C8CE</color>
+    <color name="fy_bar_track_hero">#2F7471</color>
+    <color name="fy_surface">#FFFFFF</color>
+    <color name="fy_surface_high">#EAECEF</color>
+    <color name="fy_warn_bg">#FEF3E2</color>
+    <color name="fy_warn_fg">#8A5000</color>
+
+    <!-- Phase 1 Semantic Tokens (Light) -->
+    <color name="fy_scrubber_track">#CFD3D8</color>
+    <color name="fy_scrubber_thumb">#006A66</color>
+    <color name="fy_media_placeholder">#D8DBE0</color>
+    <color name="fy_ring_overlay">#10000000</color>
+    <color name="fy_ripple">#1F000000</color>
+    <color name="fy_pattern_idle">#665A6068</color>
+    <color name="fy_pattern_error">#B3261E</color>
+    <color name="fy_doc_paper_bg">#EEF0F3</color>
+    <color name="fy_doc_paper_bar">#C4C8CE</color>
+    <color name="fy_code_match_hl">#44E5B84B</color>
+    <color name="fy_star_gold">#8B6A2E</color>
+    <color name="fy_gauge_fill">#1F000000</color>
+    <color name="fy_gauge_track">#3D000000</color>
+    <color name="fy_hero_sub_70">#B3FFFFFF</color>
+
+    <!-- Dark-Theater Semantic Tokens (Fixed Dark for Video & Image Viewers) -->
+    <color name="fy_theater_bg">#0B1211</color>
+    <color name="fy_theater_surface">#151E1D</color>
+    <color name="fy_theater_surface_mid">#1C2423</color>
+    <color name="fy_theater_pill">#1F2928</color>
+    <color name="fy_theater_ink">#DDE4E2</color>
+    <color name="fy_theater_muted">#BEC9C7</color>
+
+    <!-- Semantic File-Type & Utility Badge Tokens (Light) -->
+    <color name="fy_badge_blue_bg">#DCE6F7</color>
+    <color name="fy_badge_blue_fg">#1C437A</color>
+    <color name="fy_badge_purple_bg">#EAE1FA</color>
+    <color name="fy_badge_purple_fg">#5A3B99</color>
+    <color name="fy_badge_green_bg">#DCF0DF</color>
+    <color name="fy_badge_green_fg">#1E5C2A</color>
+    <color name="fy_badge_amber_bg">#FBEAD2</color>
+    <color name="fy_badge_amber_fg">#8A5000</color>
+    <color name="fy_badge_red_bg">#FDE8E6</color>
+    <color name="fy_badge_red_fg">#B3261E</color>
+    <color name="fy_badge_teal_bg">#D4F0EC</color>
+    <color name="fy_badge_teal_fg">#006A66</color>
+    <color name="fy_badge_slate_bg">#E8EAEE</color>
+    <color name="fy_badge_slate_fg">#525760</color>
+
+    <!-- Code Viewer Syntax Tokens (Light) -->
+    <color name="fy_code_keyword">#9C5214</color>
+    <color name="fy_code_tag">#1A5FB4</color>
+    <color name="fy_code_string">#2E7D32</color>
+    <color name="fy_code_number">#B45309</color>
+    <color name="fy_code_comment">#7A8087</color>
+    <!-- Native Splash Theme-Matched Emblem Tokens (Light) -->
+    <color name="fy_splash_shell">#00524F</color>
+    <color name="fy_splash_sheet">#F3FFFE</color>
+    <color name="fy_splash_sheet_bar">#8BDAD5</color>
+    <color name="fy_splash_front">#006A66</color>
+    <color name="fy_splash_glyph">#FFFFFF</color>
+    <!-- Wallpaper Dynamic Logo Fallback Tokens (API 26-30) -->
+    <color name="fy_wp_shell">#00524F</color>
+    <color name="fy_wp_sheet">#EAFFFD</color>
+    <color name="fy_wp_bar">#9DF1EC</color>
+    <color name="fy_wp_front">#006A66</color>
+    <color name="fy_wp_glyph">#FFFFFF</color>
+    <color name="fy_wp_lbg_start">#0F2625</color>
+    <color name="fy_wp_lbg_end">#0B1211</color>
+    <color name="fy_wp_lfg_front">#81D5D0</color>
+    <color name="fy_wp_lfg_glyph">#003735</color>
 </resources>

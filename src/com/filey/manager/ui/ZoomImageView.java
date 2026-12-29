@@ -561,7 +561,7 @@ public class ZoomImageView extends ImageView {
                             }
                         }
                         if (pageDragActive) {
-                            float travel = Math.max(1f, getWidth() * 0.78f);
+                            float travel = Math.max(1f, getWidth() * 0.64f);
                             float signed = pageDragForward ? (dragOriginX - ev.getX()) : (ev.getX() - dragOriginX);
                             float progress = Math.max(0f, Math.min(1f, signed / travel));
                             float touchYNorm = getHeight() > 0 ? Math.max(0f, Math.min(1f, ev.getY() / (float) getHeight())) : 0.5f;
@@ -580,10 +580,10 @@ public class ZoomImageView extends ImageView {
                         dragVelocity.computeCurrentVelocity(1000);
                         vx = dragVelocity.getXVelocity();
                     }
-                    boolean fastForward = pageDragForward ? (vx < -520f) : (vx > 520f);
-                    boolean fastReverse = pageDragForward ? (vx > 520f) : (vx < -520f);
+                    boolean fastForward = pageDragForward ? (vx < -380f) : (vx > 380f);
+                    boolean fastReverse = pageDragForward ? (vx > 380f) : (vx < -380f);
                     boolean commit = (action == MotionEvent.ACTION_UP) && !fastReverse
-                            && (dragLastProgress > 0.28f || (fastForward && dragLastProgress > 0.05f));
+                            && (dragLastProgress > 0.22f || (fastForward && dragLastProgress > 0.03f));
                     pageDragActive = false;
                     pageDragListener.onPageDragEnd(commit, vx);
                 }
