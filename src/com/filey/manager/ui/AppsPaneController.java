@@ -40,8 +40,10 @@ import com.filey.manager.engine.ThumbnailLoader;
 import com.filey.manager.model.FileItem;
 import com.filey.manager.ui.view.KoshBottomSheet;
 import com.filey.manager.ui.view.KoshDialog;
+import com.filey.manager.ui.view.M3SkeletonPulseView;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
+import com.filey.manager.util.MotionSpec;
 import com.filey.manager.util.ThemeHelper;
 
 import java.io.File;
@@ -139,6 +141,7 @@ public class AppsPaneController {
     private final TextView tvAppsCount, tvEmpty, tvSelCount;
     private final LinearLayout tabsContainer, chipsContainer;
     private final ListView lvApps;
+    private M3SkeletonPulseView appsSkeletonView;
 
     private final List<AppEntry> allEntries = new ArrayList<>();
     private final Set<String> selectedKeys = new HashSet<>();
@@ -389,10 +392,15 @@ public class AppsPaneController {
 
     private void updateSelectionUi() {
         boolean sel = !selectedKeys.isEmpty();
-        toolbarNormal.setVisibility(sel ? View.GONE : View.VISIBLE);
-        toolbarSelection.setVisibility(sel ? View.VISIBLE : View.GONE);
         if (sel) {
-            tvSelCount.setText(selectedKeys.size() + " selected");
+            toolbarNormal.setVisibility(View.GONE);
+            if (toolbarSelection.getVisibility() != View.VISIBLE) {
+                MotionSpec.popInSelectionBarFromTop(toolbarSelection);
+            }
+            MotionSpec.animateCounterText(tvSelCount, selectedKeys.size() + " selected");
+        } else {
+            MotionSpec.popOutSelectionBarToTop(toolbarSelection);
+            toolbarNormal.setVisibility(View.VISIBLE);
         }
     }
 
@@ -425,48 +433,115 @@ public class AppsPaneController {
         if (!targets.isEmpty() && onDataMutated != null) onDataMutated.run();
     }
 
+    private View slidingTabIndicator;
+    private final TextView[] tabViews = new TextView[TABS.length];
+    private int lastAnimatedTabIdx = -1;
+
+    private int indexOfSelectedTab() {
+        for (int i = 0; i < TABS.length; i++) {
+            if (TABS[i].equals(selectedTab)) return i;
+        }
+        return 0;
+    }
+
+    private void positionSlidingTabIndicator(int targetIdx, boolean animate) {
+        if (slidingTabIndicator == null || targetIdx < 0 || targetIdx >= tabViews.length) return;
+        final TextView target = tabViews[targetIdx];
+        if (target == null) return;
+        Runnable apply = () -> {
+            int w = target.getWidth();
+            if (w <= 0) return;
+            ViewGroup.LayoutParams lp = slidingTabIndicator.getLayoutParams();
+            if (lp != null && lp.width != w) {
+                lp.width = w;
+                slidingTabIndicator.setLayoutParams(lp);
+            }
+            float targetX = target.getLeft();
+            slidingTabIndicator.animate().cancel();
+            if (!animate || MotionSpec.isReducedMotion(activity) || lastAnimatedTabIdx < 0) {
+                slidingTabIndicator.setTranslationX(targetX);
+            } else {
+                slidingTabIndicator.animate()
+                        .translationX(targetX)
+                        .setDuration(250L)
+                        .setInterpolator(MotionSpec.M3_EXPRESSIVE_FAST_SPATIAL)
+                        .withLayer()
+                        .start();
+            }
+            lastAnimatedTabIdx = targetIdx;
+        };
+        if (target.getWidth() > 0) apply.run();
+        else target.post(apply);
+    }
+
     private void renderTabs() {
         if (tabsContainer == null) return;
-        tabsContainer.removeAllViews();
         int activeBg = AccentPalette.getAccentColor(activity);
         int activeFg = ThemeHelper.contrastColorFor(activeBg);
         int normalFg = activity.getColor(R.color.text_primary);
-        int r22 = ThemeHelper.dp(activity, 22f);
         int gap = ThemeHelper.dp(activity, 4f);
         Typeface bold = Typeface.create(activity.getResources().getFont(R.font.exo2), Typeface.BOLD);
 
-        for (int i = 0; i < TABS.length; i++) {
-            final String tabName = TABS[i];
-            final boolean active = tabName.equals(selectedTab);
+        if (slidingTabIndicator == null || tabsContainer.getChildCount() == 0) {
+            tabsContainer.removeAllViews();
+            android.widget.FrameLayout host = new android.widget.FrameLayout(activity);
+            host.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
-            TextView pill = new TextView(activity);
-            pill.setText(tabName);
-            pill.setTextSize(13f);
-            pill.setMaxLines(1);
-            pill.setGravity(Gravity.CENTER);
-            pill.setTypeface(bold);
-            pill.setTextColor(active ? activeFg : normalFg);
-            if (active) {
-                pill.setBackground(ThemeHelper.rippleRounded(activity, activeBg, 22f));
-            } else {
+            slidingTabIndicator = new View(activity);
+            slidingTabIndicator.setBackground(ThemeHelper.rippleRounded(activity, activeBg, 22f));
+            host.addView(slidingTabIndicator, new android.widget.FrameLayout.LayoutParams(
+                    0, android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            host.addView(row, new android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+
+            for (int i = 0; i < TABS.length; i++) {
+                final int tabIdx = i;
+                final String tabName = TABS[i];
+                TextView pill = new TextView(activity);
+                pill.setText(tabName);
+                pill.setTextSize(13f);
+                pill.setMaxLines(1);
+                pill.setGravity(Gravity.CENTER);
+                pill.setTypeface(bold);
                 pill.setBackgroundColor(Color.TRANSPARENT);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+                if (i > 0) lp.setMarginStart(gap);
+                pill.setLayoutParams(lp);
+                ThemeHelper.applyPressScale(pill);
+                pill.setOnClickListener(v -> {
+                    if (tabName.equals(selectedTab)) return;
+                    selectedTab = tabName;
+                    activeFilter = FILTER_NONE;
+                    clearSelection();
+                    renderTabs();
+                    renderFilterChips();
+                    updateUsageBanner();
+                    applyTabFilter(true);
+                    MotionSpec.playSubtleContentSwap(lvApps);
+                });
+                tabViews[i] = pill;
+                row.addView(pill);
             }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-            if (i > 0) lp.setMarginStart(gap);
-            pill.setLayoutParams(lp);
-            ThemeHelper.applyPressScale(pill);
-            pill.setOnClickListener(v -> {
-                if (tabName.equals(selectedTab)) return;
-                selectedTab = tabName;
-                activeFilter = FILTER_NONE;
-                clearSelection();
-                renderTabs();
-                renderFilterChips();
-                updateUsageBanner();
-                applyTabFilter(true);
-            });
-            tabsContainer.addView(pill);
+            tabsContainer.addView(host);
+            lastAnimatedTabIdx = -1;
+        } else {
+            slidingTabIndicator.setBackground(ThemeHelper.rippleRounded(activity, activeBg, 22f));
         }
+
+        int activeIdx = indexOfSelectedTab();
+        for (int i = 0; i < tabViews.length; i++) {
+            if (tabViews[i] != null) {
+                tabViews[i].setTextColor(i == activeIdx ? activeFg : normalFg);
+            }
+        }
+        positionSlidingTabIndicator(activeIdx, lastAnimatedTabIdx >= 0 && lastAnimatedTabIdx != activeIdx);
     }
 
     private void renderBiggestAppsRow(List<AppEntry> filtered) {
@@ -613,7 +688,27 @@ public class AppsPaneController {
         chipsContainer.addView(chip);
     }
 
+    private void setAppsSkeletonVisible(boolean show) {
+        if (lvApps == null || !(lvApps.getParent() instanceof ViewGroup)) return;
+        ViewGroup host = (ViewGroup) lvApps.getParent();
+        if (show) {
+            if (appsSkeletonView == null) {
+                appsSkeletonView = new M3SkeletonPulseView(activity);
+                appsSkeletonView.setVisibility(View.GONE);
+                appsSkeletonView.setPadding(0, ThemeHelper.dp(activity, 56f), 0, 0);
+                host.addView(appsSkeletonView, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            if (appsSkeletonView.getVisibility() != View.VISIBLE) {
+                MotionSpec.fadeIn(appsSkeletonView, MotionSpec.DUR_M3_EFFECTS_FAST);
+            }
+        } else if (appsSkeletonView != null && appsSkeletonView.getVisibility() == View.VISIBLE) {
+            MotionSpec.fadeOutGone(appsSkeletonView, MotionSpec.DUR_M3_EFFECTS_FAST);
+        }
+    }
+
     private void loadApps() {
+        if (!dataLoaded) setAppsSkeletonVisible(true);
         io.execute(() -> {
             List<AppEntry> loaded = new ArrayList<>();
             PackageManager pm = activity.getPackageManager();
@@ -681,6 +776,7 @@ public class AppsPaneController {
             main.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 dataLoaded = true;
+                setAppsSkeletonVisible(false);
                 allEntries.clear();
                 allEntries.addAll(loaded);
                 updateUsageBanner();

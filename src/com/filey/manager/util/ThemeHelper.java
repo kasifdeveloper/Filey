@@ -87,11 +87,24 @@ public final class ThemeHelper {
     public static void applyPressScale(View v) {
         if (v == null) return;
         v.setOnTouchListener((view, event) -> {
+            if (MotionSpec.isReducedMotion(view.getContext())) return false;
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
-                view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(85L).start();
+                view.animate().cancel();
+                view.animate()
+                        .scaleX(0.965f)
+                        .scaleY(0.965f)
+                        .setDuration(85L)
+                        .setInterpolator(MotionSpec.M3_EFFECTS_FAST)
+                        .start();
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                view.animate().scaleX(1f).scaleY(1f).setDuration(135L).start();
+                view.animate().cancel();
+                view.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(210L)
+                        .setInterpolator(MotionSpec.M3_EXPRESSIVE_FAST_SPATIAL)
+                        .start();
             }
             return false;
         });

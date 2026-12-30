@@ -444,6 +444,7 @@ public class MainActivity extends BaseFileyActivity
         View btnHeroCleanUp = findViewById(R.id.btn_hero_clean_up);
         if (btnHeroCleanUp != null) {
             ThemeHelper.applyPressScale(btnHeroCleanUp);
+            ThemeHelper.applyPressScale(btnHeroCleanUp);
             btnHeroCleanUp.setOnClickListener(v -> openInWindowTab(1));
         }
         View drawerHome = findViewById(R.id.drawer_item_home);
@@ -507,7 +508,10 @@ public class MainActivity extends BaseFileyActivity
 
         // Top search pill
         View searchPill = findViewById(R.id.bar_search_pill);
-        findViewById(R.id.btn_drawer_menu).setOnClickListener(v -> openDrawer());
+        View btnDrawerMenu = findViewById(R.id.btn_drawer_menu);
+        ThemeHelper.applyPressScale(btnDrawerMenu);
+        btnDrawerMenu.setOnClickListener(v -> openDrawer());
+        ThemeHelper.applyPressScale(searchPill);
         searchPill.setOnClickListener(v -> openSearchOverlay());
         ThemeHelper.applyPressScale(searchPill);
 
@@ -1213,7 +1217,8 @@ public class MainActivity extends BaseFileyActivity
     // ==================== INSTANT FTS4 SEARCH OVERLAY ====================
 
     private void openSearchOverlay() {
-        MotionSpec.slideInOpaqueFromBottom(searchOverlay, 0f, 175L);
+        View anchor = findViewById(R.id.bar_search_pill);
+        MotionSpec.playSearchContainerEnter(searchOverlay, anchor);
         etSearch.requestFocus();
         showKeyboard(etSearch);
         renderSearchEmptyContent();
@@ -1338,8 +1343,8 @@ public class MainActivity extends BaseFileyActivity
                         .scaleX(1f)
                         .scaleY(1f)
                         .translationY(0f)
-                        .setDuration(165L)
-                        .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                        .setDuration(195L)
+                        .setInterpolator(MotionSpec.M3_EXPRESSIVE_FAST_SPATIAL)
                         .withLayer()
                         .start();
             });
@@ -1350,7 +1355,8 @@ public class MainActivity extends BaseFileyActivity
         clearPressStatesRecursive(searchOverlay);
         hideKeyboard(etSearch);
         etSearch.setText("");
-        MotionSpec.slideOutOpaqueToBottom(searchOverlay, 0f, 145L, () -> clearPressStatesRecursive(searchOverlay));
+        View anchor = findViewById(R.id.bar_search_pill);
+        MotionSpec.playSearchContainerExit(searchOverlay, anchor, () -> clearPressStatesRecursive(searchOverlay));
     }
 
     private void setupSearch() {
@@ -1765,10 +1771,7 @@ public class MainActivity extends BaseFileyActivity
 
     private void prepareInWindowHostVisible() {
         if (inWindowHost == null) return;
-        inWindowHost.animate().cancel();
-        inWindowHost.setAlpha(1f);
-        inWindowHost.setTranslationX(0f);
-        inWindowHost.setTranslationY(0f);
+        MotionSpec.resetViewTransform(inWindowHost);
         inWindowHost.setVisibility(View.VISIBLE);
     }
 
@@ -1803,6 +1806,16 @@ public class MainActivity extends BaseFileyActivity
         if (destPickerPane != null) hidePaneIfOther(destPickerPane.getView(), keepA, keepB);
     }
 
+    private boolean useDepthZForPane(View pane) {
+        if (pane == null) return false;
+        return (settingsPane != null && pane == settingsPane.getView())
+                || (appearancePane != null && pane == appearancePane.getView())
+                || (trashPane != null && pane == trashPane.getView())
+                || (cleanPane != null && pane == cleanPane.getView())
+                || (cleanReviewPane != null && pane == cleanReviewPane.getView())
+                || (storagePane != null && pane == storagePane.getView());
+    }
+
     private void showInWindowPane(View targetPane) {
         if (inWindowHost == null || targetPane == null) return;
         final View prevPane = (inWindowHost.getVisibility() == View.VISIBLE
@@ -1810,30 +1823,64 @@ public class MainActivity extends BaseFileyActivity
                 && currentActivePane != targetPane
                 && currentActivePane.getVisibility() == View.VISIBLE)
                 ? currentActivePane : null;
+        final boolean useDepthZ = useDepthZForPane(targetPane);
+        final View homeRootView = findViewById(R.id.home_root);
+
         notifyInactivePaneControllers(targetPane);
         hideInactivePaneViews(targetPane, prevPane);
-        prepareInWindowHostVisible();
         currentActivePane = targetPane;
         targetPane.bringToFront();
-        if (prevPane != null && !MotionSpec.isReducedMotion(this)) {
-            float pw = prevPane.getWidth() > 0 ? prevPane.getWidth() : getResources().getDisplayMetrics().widthPixels;
-            prevPane.animate().cancel();
-            prevPane.setTranslationX(0f);
-            prevPane.animate()
-                    .translationX(-pw * 0.10f)
-                    .setDuration(135L)
-                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                    .withLayer()
-                    .start();
-        }
-        MotionSpec.slideInOpaqueFromRight(targetPane, 135L, () -> {
-            if (prevPane != null && prevPane != currentActivePane) {
-                prevPane.animate().cancel();
-                prevPane.setVisibility(View.GONE);
-                prevPane.setTranslationX(0f);
-                prevPane.setAlpha(1f);
+
+        if (prevPane == null) {
+            // Home -> Pane: Material 3 Shared Axis Z (depth) or Shared Axis X (30dp glide + crossfade)
+            MotionSpec.resetViewTransform(targetPane);
+            targetPane.setVisibility(View.VISIBLE);
+            prepareInWindowHostVisible();
+            if (homeRootView != null && !MotionSpec.isReducedMotion(this)) {
+                homeRootView.animate().cancel();
+                if (useDepthZ) {
+                    homeRootView.setTranslationX(0f);
+                    homeRootView.animate()
+                            .scaleX(0.96f)
+                            .scaleY(0.96f)
+                            .setDuration(MotionSpec.DUR_M3_SHARED_AXIS)
+                            .setInterpolator(MotionSpec.M3_STANDARD_SPATIAL)
+                            .withLayer()
+                            .setListener(null)
+                            .start();
+                } else {
+                    float shift = ThemeHelper.dp(this, 28f);
+                    homeRootView.setScaleX(1f);
+                    homeRootView.setScaleY(1f);
+                    homeRootView.animate()
+                            .translationX(-shift)
+                            .setDuration(MotionSpec.DUR_M3_SHARED_AXIS)
+                            .setInterpolator(MotionSpec.M3_STANDARD_SPATIAL)
+                            .withLayer()
+                            .setListener(null)
+                            .start();
+                }
             }
-        });
+            if (useDepthZ) {
+                MotionSpec.playSharedAxisZ(inWindowHost, null, true, null);
+            } else {
+                MotionSpec.playSharedAxisX(inWindowHost, null, true, null);
+            }
+        } else {
+            // Pane -> Pane: choreographed Material 3 Shared Axis X or Z
+            prepareInWindowHostVisible();
+            final Runnable cleanupPrev = () -> {
+                if (prevPane != currentActivePane) {
+                    MotionSpec.resetViewTransform(prevPane);
+                    prevPane.setVisibility(View.GONE);
+                }
+            };
+            if (useDepthZ) {
+                MotionSpec.playSharedAxisZ(targetPane, prevPane, true, cleanupPrev);
+            } else {
+                MotionSpec.playSharedAxisX(targetPane, prevPane, true, cleanupPrev);
+            }
+        }
     }
 
     private void popInWindowPane(View targetPane) {
@@ -1843,45 +1890,25 @@ public class MainActivity extends BaseFileyActivity
                 && currentActivePane != targetPane
                 && currentActivePane.getVisibility() == View.VISIBLE)
                 ? currentActivePane : null;
+        final boolean useDepthZ = outgoingPane != null
+                ? useDepthZForPane(outgoingPane) : useDepthZForPane(targetPane);
+
         notifyInactivePaneControllers(targetPane);
         hideInactivePaneViews(targetPane, outgoingPane);
         prepareInWindowHostVisible();
         currentActivePane = targetPane;
 
-        targetPane.animate().cancel();
-        targetPane.setAlpha(1f);
-        targetPane.setScaleX(1f);
-        targetPane.setScaleY(1f);
-        targetPane.setTranslationY(0f);
-        targetPane.setVisibility(View.VISIBLE);
-
-        if (outgoingPane != null && !MotionSpec.isReducedMotion(this)) {
-            float pw = targetPane.getWidth() > 0 ? targetPane.getWidth() : getResources().getDisplayMetrics().widthPixels;
-            outgoingPane.bringToFront();
-            targetPane.setTranslationX(-pw * 0.10f);
-            targetPane.animate()
-                    .translationX(0f)
-                    .setDuration(125L)
-                    .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
-                    .withLayer()
-                    .setListener(null)
-                    .start();
-            MotionSpec.slideOutOpaqueToRight(outgoingPane, 125L, () -> {
-                if (outgoingPane != currentActivePane) {
-                    outgoingPane.animate().cancel();
-                    outgoingPane.setVisibility(View.GONE);
-                    outgoingPane.setTranslationX(0f);
-                    outgoingPane.setAlpha(1f);
-                }
-            });
-        } else {
-            targetPane.setTranslationX(0f);
-            if (outgoingPane != null) {
-                outgoingPane.animate().cancel();
+        targetPane.bringToFront();
+        final Runnable cleanupOut = () -> {
+            if (outgoingPane != null && outgoingPane != currentActivePane) {
+                MotionSpec.resetViewTransform(outgoingPane);
                 outgoingPane.setVisibility(View.GONE);
-                outgoingPane.setTranslationX(0f);
-                outgoingPane.setAlpha(1f);
             }
+        };
+        if (useDepthZ) {
+            MotionSpec.playSharedAxisZ(targetPane, outgoingPane, false, cleanupOut);
+        } else {
+            MotionSpec.playSharedAxisX(targetPane, outgoingPane, false, cleanupOut);
         }
     }
 
@@ -2173,16 +2200,15 @@ public class MainActivity extends BaseFileyActivity
     }
 
     private void closeInWindowTab() {
+        final View outgoingPane = currentActivePane;
+        final boolean useDepthZ = useDepthZForPane(outgoingPane);
+        final View homeRootView = findViewById(R.id.home_root);
         activeTab = TAB_HOME;
         currentActivePane = null;
         if (inWindowHost != null && inWindowHost.getVisibility() == View.VISIBLE) {
-            MotionSpec.slideOutOpaqueToRight(inWindowHost, 125L, () -> {
+            MotionSpec.playExitHostToHome(inWindowHost, homeRootView, useDepthZ, () -> {
                 if (activeTab == TAB_HOME) {
                     hideAllInWindowPanes();
-                    inWindowHost.setVisibility(View.GONE);
-                    inWindowHost.setAlpha(1f);
-                    inWindowHost.setTranslationX(0f);
-                    inWindowHost.setTranslationY(0f);
                     if (homeDirty) {
                         homeDirty = false;
                         lastDashboardRefreshMs = System.currentTimeMillis();
@@ -2192,7 +2218,11 @@ public class MainActivity extends BaseFileyActivity
             });
         } else {
             hideAllInWindowPanes();
-            if (inWindowHost != null) inWindowHost.setVisibility(View.GONE);
+            MotionSpec.resetViewTransform(homeRootView);
+            if (inWindowHost != null) {
+                MotionSpec.resetViewTransform(inWindowHost);
+                inWindowHost.setVisibility(View.GONE);
+            }
             if (homeDirty) {
                 homeDirty = false;
                 lastDashboardRefreshMs = System.currentTimeMillis();

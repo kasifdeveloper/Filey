@@ -294,7 +294,7 @@ public final class ImageOverlayController {
         loadCurrentFresh();
 
         rootView.setVisibility(View.GONE);
-        MotionSpec.slideInOpaqueFromBottom(rootView, 0f, 180L);
+        MotionSpec.playMediaViewerEnter(rootView);
     }
 
     public void close() {
@@ -305,7 +305,7 @@ public final class ImageOverlayController {
             finishCloseCleanup();
             return;
         }
-        MotionSpec.slideOutOpaqueToBottom(rootView, 0f, 150L, this::finishCloseCleanup);
+        MotionSpec.playMediaViewerExit(rootView, this::finishCloseCleanup);
     }
 
     public void closeImmediate() {

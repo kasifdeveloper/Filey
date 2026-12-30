@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<translate xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="130"
-    android:fromXDelta="-12%p"
-    android:interpolator="@android:interpolator/fast_out_slow_in"
-    android:toXDelta="0%" />
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+    <translate
+        android:duration="250"
+        android:fromXDelta="-8%p"
+        android:interpolator="@interpolator/m3_standard_spatial"
+        android:toXDelta="0%" />
+    <alpha
+        android:startOffset="40"
+        android:duration="185"
+        android:fromAlpha="0.0"
+        android:interpolator="@interpolator/m3_effects_default"
+        android:toAlpha="1.0" />
+</set>

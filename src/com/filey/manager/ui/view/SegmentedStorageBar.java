@@ -52,10 +52,11 @@ public class SegmentedStorageBar extends View {
             invalidate();
             return;
         }
-        revealFraction = 0f;
-        revealAnim = ValueAnimator.ofFloat(0f, 1f);
-        revealAnim.setDuration(520L);
-        revealAnim.setInterpolator(MotionSpec.EMPHASIZED_DECEL);
+        float startFrac = revealFraction >= 0.99f ? 0.68f : 0f;
+        revealFraction = startFrac;
+        revealAnim = ValueAnimator.ofFloat(startFrac, 1f);
+        revealAnim.setDuration(startFrac > 0f ? 260L : 380L);
+        revealAnim.setInterpolator(MotionSpec.M3_STANDARD_SPATIAL);
         revealAnim.addUpdateListener(a -> {
             revealFraction = (float) a.getAnimatedValue();
             invalidate();

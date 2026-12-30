@@ -105,11 +105,11 @@ public final class KoshBottomSheet {
                     container.setScaleX(1f);
                     container.setScaleY(1f);
                     container.setVisibility(View.VISIBLE);
-                    MotionSpec.animateWindowDim(dialog.getWindow(), 0f, baseDim, 200L, MotionSpec.EMPHASIZED_DECEL);
+                    MotionSpec.animateWindowDim(dialog.getWindow(), 0f, baseDim, MotionSpec.DUR_M3_EFFECTS_DEFAULT, MotionSpec.M3_EFFECTS_DEFAULT);
                     container.animate()
                             .translationY(0f)
-                            .setDuration(200L)
-                            .setInterpolator(MotionSpec.EMPHASIZED_DECEL)
+                            .setDuration(290L)
+                            .setInterpolator(MotionSpec.M3_EXPRESSIVE_DEFAULT_SPATIAL)
                             .withLayer()
                             .start();
                     return true;
