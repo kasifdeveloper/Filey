@@ -2,7 +2,7 @@
 set -e
 export JAVA_HOME=/scratch/work/jdk; export PATH=$JAVA_HOME/bin:$PATH
 BT=/scratch/work/sdk/build-tools/34.0.0; AJ=/scratch/work/sdk/platforms/android-34/android.jar; R8=/scratch/work/dl/r8.jar
-cd /scratch/work/filey147-proj
+cd /scratch/work/filey148-proj
 rm -rf build; mkdir -p build/gen build/classes build/dex
 echo "== resources"
 $BT/aapt2 compile --dir app/res -o build/app_res.zip 2>&1 | head -5

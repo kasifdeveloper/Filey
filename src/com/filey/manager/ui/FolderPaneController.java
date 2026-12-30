@@ -6,7 +6,6 @@ import android.text.InputType;
 import com.filey.manager.ui.view.KoshDialog;
 import com.filey.manager.ui.view.KoshProgressSheet;
 import com.filey.manager.ui.view.KoshUndoBar;
-import com.filey.manager.ui.view.M3SkeletonPulseView;
 import android.app.Activity;
 import android.content.Intent;
 import android.view.LayoutInflater;
@@ -111,7 +110,6 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
     private LinearLayout breadcrumbContainer, folderTabsContainer, listScrollHeader;
     private HorizontalScrollView hsvBreadcrumbs, hsvFolderTabs;
     private ListView lvFiles;
-    private M3SkeletonPulseView skeletonView;
     private CategoryFastScroller fastScroller;
     private GridView gvFiles;
     private FileListAdapter adapter;
@@ -998,7 +996,6 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
                         applyCurrentSearchAndTabFilter(false);
                     } else {
                         currentItems = list;
-                        setSkeletonVisible(false);
                         adapter.setItems(list);
                         tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
                     }
@@ -1034,31 +1031,12 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
                 applyCurrentSearchAndTabFilter(false);
             } else {
                 currentItems = list;
-                setSkeletonVisible(false);
-                        adapter.setItems(list);
+                adapter.setItems(list);
                 tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
             }
             restoreScrollPosition(targetPath, navDir);
         });
         attachLiveWatcher();
-    }
-
-    private void setSkeletonVisible(boolean show) {
-        if (lvFiles == null || !(lvFiles.getParent() instanceof ViewGroup)) return;
-        ViewGroup host = (ViewGroup) lvFiles.getParent();
-        if (show) {
-            if (skeletonView == null) {
-                skeletonView = new M3SkeletonPulseView(activity);
-                skeletonView.setVisibility(View.GONE);
-                host.addView(skeletonView, new ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            }
-            if (skeletonView.getVisibility() != View.VISIBLE) {
-                MotionSpec.fadeIn(skeletonView, MotionSpec.DUR_M3_EFFECTS_FAST);
-            }
-        } else if (skeletonView != null && skeletonView.getVisibility() == View.VISIBLE) {
-            MotionSpec.fadeOutGone(skeletonView, MotionSpec.DUR_M3_EFFECTS_FAST);
-        }
     }
 
     private void loadItems() {
@@ -1138,7 +1116,6 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
         }
 
         if (tvEmpty != null) tvEmpty.setVisibility(View.GONE);
-        if (adapter.getCount() == 0) setSkeletonVisible(true);
         io.execute(() -> {
             if (seq != loadSeq.get()) return;
             Set<String> favPaths = FavoritesStore.get(activity).getAllPaths();
@@ -1345,7 +1322,6 @@ public final class FolderPaneController implements FileTaskService.TaskListener 
             filtered = matched;
         }
         currentItems = filtered;
-        setSkeletonVisible(false);
         adapter.setItems(filtered);
         refreshCategoryHero(filtered);
         tvEmpty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);

@@ -40,7 +40,6 @@ import com.filey.manager.engine.ThumbnailLoader;
 import com.filey.manager.model.FileItem;
 import com.filey.manager.ui.view.KoshBottomSheet;
 import com.filey.manager.ui.view.KoshDialog;
-import com.filey.manager.ui.view.M3SkeletonPulseView;
 import com.filey.manager.util.AccentPalette;
 import com.filey.manager.util.FormatUtils;
 import com.filey.manager.util.MotionSpec;
@@ -141,7 +140,6 @@ public class AppsPaneController {
     private final TextView tvAppsCount, tvEmpty, tvSelCount;
     private final LinearLayout tabsContainer, chipsContainer;
     private final ListView lvApps;
-    private M3SkeletonPulseView appsSkeletonView;
 
     private final List<AppEntry> allEntries = new ArrayList<>();
     private final Set<String> selectedKeys = new HashSet<>();
@@ -688,27 +686,7 @@ public class AppsPaneController {
         chipsContainer.addView(chip);
     }
 
-    private void setAppsSkeletonVisible(boolean show) {
-        if (lvApps == null || !(lvApps.getParent() instanceof ViewGroup)) return;
-        ViewGroup host = (ViewGroup) lvApps.getParent();
-        if (show) {
-            if (appsSkeletonView == null) {
-                appsSkeletonView = new M3SkeletonPulseView(activity);
-                appsSkeletonView.setVisibility(View.GONE);
-                appsSkeletonView.setPadding(0, ThemeHelper.dp(activity, 56f), 0, 0);
-                host.addView(appsSkeletonView, new ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            }
-            if (appsSkeletonView.getVisibility() != View.VISIBLE) {
-                MotionSpec.fadeIn(appsSkeletonView, MotionSpec.DUR_M3_EFFECTS_FAST);
-            }
-        } else if (appsSkeletonView != null && appsSkeletonView.getVisibility() == View.VISIBLE) {
-            MotionSpec.fadeOutGone(appsSkeletonView, MotionSpec.DUR_M3_EFFECTS_FAST);
-        }
-    }
-
     private void loadApps() {
-        if (!dataLoaded) setAppsSkeletonVisible(true);
         io.execute(() -> {
             List<AppEntry> loaded = new ArrayList<>();
             PackageManager pm = activity.getPackageManager();
@@ -776,7 +754,6 @@ public class AppsPaneController {
             main.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 dataLoaded = true;
-                setAppsSkeletonVisible(false);
                 allEntries.clear();
                 allEntries.addAll(loaded);
                 updateUsageBanner();
