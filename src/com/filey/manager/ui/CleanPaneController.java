@@ -67,6 +67,9 @@ public final class CleanPaneController {
     private final ViewGroup barTrack;
     private final View barFill, dotTrash;
     private final LinearLayout cardsContainer;
+    private final View containerLoading;
+    private final com.filey.manager.ui.view.M3LoadingIndicatorView progressLoading;
+    private final com.filey.manager.ui.view.M3ExpressiveProgressView progressLinear;
     private View btnRefresh;
     private View ivRefreshIcon;
     private ValueAnimator refreshSpinAnim;
@@ -80,6 +83,7 @@ public final class CleanPaneController {
             if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
             tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(partial);
+            updateLoadingIndicators(false, scanInFlight && !partial.stage2Complete);
         }
 
         @Override
@@ -89,6 +93,7 @@ public final class CleanPaneController {
             if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
             tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(full);
+            updateLoadingIndicators(false, false);
         }
     };
 
@@ -109,6 +114,9 @@ public final class CleanPaneController {
         barFill = rootView.findViewById(R.id.bar_cu_fill);
         dotTrash = rootView.findViewById(R.id.dot_cu_trash);
         cardsContainer = rootView.findViewById(R.id.container_cu_cards);
+        containerLoading = rootView.findViewById(R.id.container_cu_loading);
+        progressLoading = rootView.findViewById(R.id.progress_cu_loading);
+        progressLinear = rootView.findViewById(R.id.progress_cu_linear);
 
         applyAccents();
 
@@ -225,7 +233,26 @@ public final class CleanPaneController {
         io.shutdownNow();
     }
 
+    private void updateLoadingIndicators(boolean showCentered, boolean showLinear) {
+        if (progressLoading != null) progressLoading.refreshTheme(activity);
+        if (progressLinear != null) progressLinear.refreshTheme(activity);
+        if (containerLoading != null) {
+            containerLoading.setVisibility(showCentered ? View.VISIBLE : View.GONE);
+        }
+        if (progressLinear != null) {
+            if (showLinear && !showCentered) {
+                progressLinear.setIndeterminate(true);
+                progressLinear.setVisibility(View.VISIBLE);
+            } else {
+                progressLinear.setIndeterminate(false);
+                progressLinear.setVisibility(View.GONE);
+            }
+        }
+    }
+
     private void applyAccents() {
+        if (progressLoading != null) progressLoading.refreshTheme(activity);
+        if (progressLinear != null) progressLinear.refreshTheme(activity);
         GradientDrawable fillBg = new GradientDrawable();
         fillBg.setColor(activity.getColor(R.color.fy_hero_text));
         fillBg.setCornerRadius(ThemeHelper.dp(activity, 5));
@@ -351,9 +378,14 @@ public final class CleanPaneController {
             return;
         }
         scanInFlight = true;
-        if (showQuietIndicator && cached == null && cardsContainer.getChildCount() == 0) {
-            tvStatus.setText("Checking storage\u2026");
+        startRefreshSpin();
+        boolean emptyState = (cached == null && cardsContainer.getChildCount() == 0);
+        if (emptyState) {
+            tvStatus.setText("Scanning\u2026");
             tvStatus.setVisibility(View.VISIBLE);
+            updateLoadingIndicators(true, false);
+        } else {
+            updateLoadingIndicators(false, true);
         }
         CleanEngine.scanAsync(activity, force, scanListener);
     }

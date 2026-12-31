@@ -413,7 +413,12 @@ public class ZoomImageView extends ImageView {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        stopCurrentAnimation();
         clearRegionTile();
+    }
+
+    public void stopAnimation() {
+        stopCurrentAnimation();
     }
 
     private void stopCurrentAnimation() {
@@ -423,6 +428,14 @@ public class ZoomImageView extends ImageView {
                 try { ((AnimatedImageDrawable) d).stop(); } catch (Throwable ignored) {}
             }
         }
+    }
+
+    @Override
+    public void setImageDrawable(Drawable drawable) {
+        if (drawable != getDrawable()) {
+            stopCurrentAnimation();
+        }
+        super.setImageDrawable(drawable);
     }
 
     public void setAnimatedDrawable(Drawable d) {

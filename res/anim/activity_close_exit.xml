@@ -5,9 +5,9 @@
         android:duration="250"
         android:fromXDelta="0%"
         android:interpolator="@interpolator/m3_standard_spatial"
-        android:toXDelta="8%p" />
+        android:toXDelta="9%p" />
     <alpha
-        android:duration="90"
+        android:duration="160"
         android:fromAlpha="1.0"
         android:interpolator="@interpolator/m3_effects_fast"
         android:toAlpha="0.0" />

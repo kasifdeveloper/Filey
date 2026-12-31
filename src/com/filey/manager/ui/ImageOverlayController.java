@@ -489,7 +489,17 @@ public final class ImageOverlayController {
             try {
                 File af = new File(path);
                 if (!af.exists()) return;
-                Drawable d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(af));
+                final int maxDim = targetMaxDim;
+                Drawable d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(af), (decoder, info, s) -> {
+                    android.util.Size sz = info.getSize();
+                    int sw = sz.getWidth();
+                    int sh = sz.getHeight();
+                    int longest = Math.max(sw, sh);
+                    if (longest > maxDim && maxDim > 0) {
+                        float ratio = (float) maxDim / (float) longest;
+                        decoder.setTargetSize(Math.max(1, Math.round(sw * ratio)), Math.max(1, Math.round(sh * ratio)));
+                    }
+                });
                 if (d instanceof AnimatedImageDrawable) {
                     main.post(() -> {
                         if ((destroyed || !showing || activity.isFinishing() || activity.isDestroyed() || seq != loadSeq.get())) return;
@@ -592,12 +602,19 @@ public final class ImageOverlayController {
                 this::openMoreMenu,
                 this::openMoreMenu);
 
+        if (activeDecodeFuture != null) {
+            activeDecodeFuture.cancel(true);
+            activeDecodeFuture = null;
+        }
+        final int seq = loadSeq.incrementAndGet();
+
         DecodedImage cached = decodedCache.get(path);
         if (cached != null && cached.bitmap != null && !cached.bitmap.isRecycled()) {
             if (!pagerView.isBitmapAttached(cached.bitmap)) {
                 pagerView.setCurrentBitmap(cached.bitmap);
             }
             pagerView.setCurrentSourceInfo(path, cached.origW, cached.origH, cached.exifDegrees);
+            tryLoadAnimatedAsync(path, seq);
             bindNeighborSlotsAndPrefetch();
             evictOutsideWindow();
         } else {
@@ -658,6 +675,7 @@ public final class ImageOverlayController {
                     } else if (index >= 0 && index < paths.size() && p.equals(paths.get(index))) {
                         pagerView.setCurrentBitmap(di.bitmap);
                         pagerView.setCurrentSourceInfo(p, di.origW, di.origH, di.exifDegrees);
+                        tryLoadAnimatedAsync(p, loadSeq.get());
                     }
                 });
             } finally {

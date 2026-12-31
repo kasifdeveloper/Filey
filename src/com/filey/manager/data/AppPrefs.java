@@ -293,4 +293,42 @@ public final class AppPrefs {
         sp(ctx).edit().putInt("vault_sort_mode", sortMode).apply();
     }
 
+
+    private static final String KEY_AUTO_CHECK_UPDATES = "auto_check_updates";
+    private static final String KEY_BETA_UPDATES = "beta_updates_enabled";
+    private static final String KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms";
+    private static final String KEY_SKIPPED_UPDATE_VER = "skipped_update_version";
+
+    public static boolean isAutoCheckUpdatesEnabled(Context ctx) {
+        return sp(ctx).getBoolean(KEY_AUTO_CHECK_UPDATES, true);
+    }
+
+    public static void setAutoCheckUpdatesEnabled(Context ctx, boolean enabled) {
+        sp(ctx).edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply();
+    }
+
+    public static boolean isBetaUpdatesEnabled(Context ctx) {
+        return sp(ctx).getBoolean(KEY_BETA_UPDATES, false);
+    }
+
+    public static void setBetaUpdatesEnabled(Context ctx, boolean enabled) {
+        sp(ctx).edit().putBoolean(KEY_BETA_UPDATES, enabled).apply();
+    }
+
+    public static long getLastUpdateCheckMs(Context ctx) {
+        return sp(ctx).getLong(KEY_LAST_UPDATE_CHECK_MS, 0L);
+    }
+
+    public static void setLastUpdateCheckMs(Context ctx, long timeMs) {
+        sp(ctx).edit().putLong(KEY_LAST_UPDATE_CHECK_MS, timeMs).apply();
+    }
+
+    public static String getSkippedUpdateVersion(Context ctx) {
+        return sp(ctx).getString(KEY_SKIPPED_UPDATE_VER, "");
+    }
+
+    public static void setSkippedUpdateVersion(Context ctx, String versionTag) {
+        sp(ctx).edit().putString(KEY_SKIPPED_UPDATE_VER, versionTag == null ? "" : versionTag).apply();
+    }
+
 }

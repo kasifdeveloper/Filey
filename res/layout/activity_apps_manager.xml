@@ -10,7 +10,7 @@
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/exo2" android:maxLines="1" android:text="Apps" android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold" />
 
-            <TextView android:id="@+id/tv_apps_count" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/exo2_regular" android:maxLines="1" android:text="Loading installed apps..." android:textColor="@color/text_secondary" android:textSize="11.5sp" />
+            <TextView android:id="@+id/tv_apps_count" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/exo2_regular" android:maxLines="1" android:text="" android:textColor="@color/text_secondary" android:textSize="11.5sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -56,6 +56,8 @@
 
         <ListView android:id="@+id/lv_installed_apps" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:divider="@android:color/transparent" android:dividerHeight="0dp" android:overScrollMode="never" android:paddingStart="8dp" android:paddingTop="10dp" android:paddingEnd="8dp" android:paddingBottom="104dp" android:scrollbars="none" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" />
 
+
+        <com.filey.manager.ui.view.M3LoadingIndicatorView android:id="@+id/progress_apps_loading" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:visibility="gone" />
 
         <TextView android:id="@+id/tv_apps_empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:fontFamily="@font/exo2_medium" android:text="No apps found" android:textColor="@color/text_secondary" android:textSize="15sp" android:visibility="gone" />
     </FrameLayout>

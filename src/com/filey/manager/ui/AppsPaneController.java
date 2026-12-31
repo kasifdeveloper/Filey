@@ -90,12 +90,13 @@ public class AppsPaneController {
         final boolean isSystem;
         final boolean isApkFile;
         final boolean isGame;
+        final boolean isLaunchable;
         final Drawable icon;
         final FileItem apkFileItem;
 
         AppEntry(String label, String packageName, String version, String apkPath,
                  long apkSize, long updatedAtMs, boolean isSystem, boolean isApkFile,
-                 boolean isGame, Drawable icon, FileItem apkFileItem) {
+                 boolean isGame, boolean isLaunchable, Drawable icon, FileItem apkFileItem) {
             this.label = label;
             this.packageName = packageName;
             this.version = version;
@@ -105,6 +106,7 @@ public class AppsPaneController {
             this.isSystem = isSystem;
             this.isApkFile = isApkFile;
             this.isGame = isGame;
+            this.isLaunchable = isLaunchable;
             this.icon = icon;
             this.apkFileItem = apkFileItem;
         }
@@ -119,7 +121,7 @@ public class AppsPaneController {
         }
 
         boolean isUnused(long now) {
-            return !isApkFile && updatedAtMs > 0L && (now - updatedAtMs) >= UNUSED_AGE_MS;
+            return !isApkFile && !isSystem && isLaunchable && updatedAtMs > 0L && (now - updatedAtMs) >= UNUSED_AGE_MS;
         }
     }
 
@@ -128,15 +130,24 @@ public class AppsPaneController {
     private final Runnable onBack;
     private Runnable onDataMutated;
 
+    private static final android.util.LruCache<String, Drawable> APP_ICON_CACHE =
+            new android.util.LruCache<>(120);
+    private static volatile List<AppEntry> SESSION_CACHE = null;
+    private static volatile boolean SESSION_CACHE_USAGE = false;
+
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService iconIo = Executors.newFixedThreadPool(2);
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private final AppsAdapter adapter;
     private final View toolbarNormal, toolbarSelection, hsvChips, cardUsageBanner;
     private final TextView btnUsageAllow;
+    private final com.filey.manager.ui.view.M3LoadingIndicatorView progressLoading;
     private boolean lastUsageGranted = false;
     private boolean dataLoaded = false;
     private boolean hasLoadedOnce = false;
+    private boolean isLoadingPhase1 = false;
+    private android.content.BroadcastReceiver pkgReceiver;
     private final TextView tvAppsCount, tvEmpty, tvSelCount;
     private final LinearLayout tabsContainer, chipsContainer;
     private final ListView lvApps;
@@ -186,6 +197,7 @@ public class AppsPaneController {
 
         tvAppsCount = rootView.findViewById(R.id.tv_apps_count);
         tvEmpty = rootView.findViewById(R.id.tv_apps_empty);
+        progressLoading = rootView.findViewById(R.id.progress_apps_loading);
         tabsContainer = rootView.findViewById(R.id.apps_tabs_container);
         lvApps = rootView.findViewById(R.id.lv_installed_apps);
 
@@ -238,18 +250,32 @@ public class AppsPaneController {
     }
 
     public void onShow() {
+        registerPkgReceiver();
         selectedTab = TAB_INSTALLED;
         activeFilter = FILTER_NONE;
         boolean nowGranted = StorageEngine.hasUsageStatsPermission(activity);
         updateUsageBanner();
         renderTabs();
         renderFilterChips();
+        if (!hasLoadedOnce && SESSION_CACHE != null && !SESSION_CACHE.isEmpty() && SESSION_CACHE_USAGE == nowGranted) {
+            lastUsageGranted = nowGranted;
+            hasLoadedOnce = true;
+            dataLoaded = true;
+            allEntries.clear();
+            allEntries.addAll(SESSION_CACHE);
+            pruneUninstalledAppsNow();
+            setLoadingVisible(false);
+            updateUsageBanner();
+            applyTabFilter(true);
+            return;
+        }
         if (!hasLoadedOnce || nowGranted != lastUsageGranted) {
             lastUsageGranted = nowGranted;
             if (hasLoadedOnce) StorageEngine.invalidateStatsCache(activity);
             hasLoadedOnce = true;
             loadApps();
         } else {
+            pruneUninstalledAppsNow();
             applyTabFilter(true);
         }
     }
@@ -260,16 +286,17 @@ public class AppsPaneController {
             lastUsageGranted = nowGranted;
             StorageEngine.invalidateStatsCache(activity);
             if (onDataMutated != null) onDataMutated.run();
-            if (tvAppsCount != null) tvAppsCount.setText("Updating app sizes...");
             updateUsageBanner();
             loadApps();
         } else {
             updateUsageBanner();
+            pruneUninstalledAppsNow();
         }
     }
 
     public void onHide() {
         ThumbnailLoader.setScrollFling(false);
+        unregisterPkgReceiver();
         if (!selectedKeys.isEmpty()) clearSelection();
     }
 
@@ -282,7 +309,135 @@ public class AppsPaneController {
     }
 
     public void destroy() {
+        unregisterPkgReceiver();
         io.shutdownNow();
+        iconIo.shutdownNow();
+    }
+
+    private void setLoadingVisible(boolean loading) {
+        isLoadingPhase1 = loading;
+        if (progressLoading != null) {
+            if (loading) progressLoading.refreshTheme(activity);
+            progressLoading.setVisibility(loading ? View.VISIBLE : View.GONE);
+        }
+        if (loading && tvEmpty != null) {
+            tvEmpty.setVisibility(View.GONE);
+        }
+    }
+
+    private void registerPkgReceiver() {
+        if (pkgReceiver != null) return;
+        pkgReceiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null || intent.getData() == null) return;
+                String pkg = intent.getData().getSchemeSpecificPart();
+                if (pkg == null || pkg.isEmpty()) return;
+                String action = intent.getAction();
+                if (Intent.ACTION_PACKAGE_REMOVED.equals(action)
+                        || Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action)) {
+                    boolean replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
+                    if (replacing) return;
+                    com.filey.manager.engine.CleanEngine.removePackageFromCache(activity, pkg);
+                    APP_ICON_CACHE.remove(pkg);
+                    main.post(() -> removePackageFromUi(pkg));
+                }
+            }
+        };
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+            f.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
+            f.addDataScheme("package");
+            if (Build.VERSION.SDK_INT >= 33) {
+                activity.registerReceiver(pkgReceiver, f, Context.RECEIVER_EXPORTED);
+            } else {
+                activity.registerReceiver(pkgReceiver, f);
+            }
+        } catch (Throwable ignored) {
+            pkgReceiver = null;
+        }
+    }
+
+    private void unregisterPkgReceiver() {
+        if (pkgReceiver != null) {
+            try { activity.unregisterReceiver(pkgReceiver); } catch (Throwable ignored) {}
+            pkgReceiver = null;
+        }
+    }
+
+    private void removePackageFromUi(String pkg) {
+        if (pkg == null || activity.isFinishing() || activity.isDestroyed()) return;
+        selectedKeys.remove("pkg:" + pkg);
+        boolean removed = false;
+        for (int i = allEntries.size() - 1; i >= 0; i--) {
+            AppEntry e = allEntries.get(i);
+            if (!e.isApkFile && pkg.equals(e.packageName)) {
+                allEntries.remove(i);
+                removed = true;
+            }
+        }
+        if (SESSION_CACHE != null) {
+            List<AppEntry> copy = new ArrayList<>(SESSION_CACHE);
+            for (int i = copy.size() - 1; i >= 0; i--) {
+                AppEntry e = copy.get(i);
+                if (!e.isApkFile && pkg.equals(e.packageName)) copy.remove(i);
+            }
+            SESSION_CACHE = copy;
+        }
+        if (removed) {
+            applyTabFilter(false);
+            updateSelectionUi();
+            if (onDataMutated != null) onDataMutated.run();
+        }
+    }
+
+    private void pruneUninstalledAppsNow() {
+        if (allEntries.isEmpty()) return;
+        PackageManager pm = activity.getPackageManager();
+        List<String> gone = new ArrayList<>();
+        for (AppEntry e : allEntries) {
+            if (e.isApkFile || e.isSystem) continue;
+            try {
+                pm.getApplicationInfo(e.packageName, 0);
+            } catch (Throwable notFound) {
+                gone.add(e.packageName);
+            }
+        }
+        for (String pkg : gone) {
+            com.filey.manager.engine.CleanEngine.removePackageFromCache(activity, pkg);
+            APP_ICON_CACHE.remove(pkg);
+            removePackageFromUi(pkg);
+        }
+    }
+
+    private void bindLazyAppIcon(final ImageView iv, final String pkg) {
+        if (iv == null || pkg == null) return;
+        iv.setTag(pkg);
+        Drawable cached = APP_ICON_CACHE.get(pkg);
+        if (cached != null) {
+            iv.setImageDrawable(cached);
+            return;
+        }
+        iv.setImageResource(R.drawable.ic_fl_apps);
+        final java.lang.ref.WeakReference<ImageView> ref = new java.lang.ref.WeakReference<>(iv);
+        iconIo.execute(() -> {
+            ImageView check = ref.get();
+            if (check == null || !pkg.equals(check.getTag())) return;
+            Drawable loadedIcon = null;
+            try {
+                loadedIcon = activity.getPackageManager().getApplicationIcon(pkg);
+            } catch (Throwable ignored) {}
+            if (loadedIcon == null) return;
+            APP_ICON_CACHE.put(pkg, loadedIcon);
+            final Drawable finalIcon = loadedIcon;
+            main.post(() -> {
+                ImageView target = ref.get();
+                if (target != null && pkg.equals(target.getTag()) && !activity.isFinishing() && !activity.isDestroyed()) {
+                    target.setImageDrawable(finalIcon);
+                }
+            });
+        });
     }
 
     private void styleUsageBanner() {
@@ -426,6 +581,7 @@ public class AppsPaneController {
         for (AppEntry app : targets) {
             Intent i = new Intent(Intent.ACTION_DELETE);
             i.setData(Uri.parse("package:" + app.packageName));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(i);
         }
         if (!targets.isEmpty() && onDataMutated != null) onDataMutated.run();
@@ -586,8 +742,13 @@ public class AppsPaneController {
 
             ImageView iv = new ImageView(activity);
             int isz = ThemeHelper.dp(activity, 52f);
-            if (app.icon != null) iv.setImageDrawable(app.icon);
-            else iv.setImageResource(R.drawable.ic_fl_apk);
+            if (app.isApkFile) {
+                iv.setImageResource(R.drawable.ic_fl_apk);
+            } else if (app.icon != null) {
+                iv.setImageDrawable(app.icon);
+            } else {
+                bindLazyAppIcon(iv, app.packageName);
+            }
             card.addView(iv, new LinearLayout.LayoutParams(isz, isz));
 
             TextView tvName = new TextView(activity);
@@ -687,8 +848,11 @@ public class AppsPaneController {
     }
 
     private void loadApps() {
+        if (allEntries.isEmpty()) {
+            setLoadingVisible(true);
+            if (tvAppsCount != null) tvAppsCount.setText("");
+        }
         io.execute(() -> {
-            List<AppEntry> loaded = new ArrayList<>();
             PackageManager pm = activity.getPackageManager();
             boolean hasUsage = StorageEngine.hasUsageStatsPermission(activity);
             StorageStatsManager ssm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -712,6 +876,9 @@ public class AppsPaneController {
                     }
                 } catch (Throwable ignored) {}
             }
+
+            List<PackageInfo> userPkgs = new ArrayList<>();
+            List<PackageInfo> sysPkgs = new ArrayList<>();
             try {
                 List<PackageInfo> pkgs = pm.getInstalledPackages(0);
                 for (PackageInfo pi : pkgs) {
@@ -719,48 +886,88 @@ public class AppsPaneController {
                     ApplicationInfo ai = pi.applicationInfo;
                     String apk = ai.publicSourceDir != null ? ai.publicSourceDir : ai.sourceDir;
                     if (apk == null) continue;
-                    boolean sys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-                    boolean game = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
-                    if (!game && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        game = (ai.category == ApplicationInfo.CATEGORY_GAME);
-                    }
-                    long size = StorageEngine.computeAppTotalBytes(activity, ai, ssm, hasUsage);
-                    CharSequence lblCs = ai.loadLabel(pm);
-                    String label = lblCs != null ? lblCs.toString() : pi.packageName;
-                    Drawable icon = null;
-                    try { icon = ai.loadIcon(pm); } catch (Throwable ignored) {}
-                    String ver = pi.versionName != null ? pi.versionName : "1.0";
-                    long lastActivity = pi.lastUpdateTime > 0 ? pi.lastUpdateTime : pi.firstInstallTime;
-                    if (hasUsage) {
-                        Long lu = lastUsedMap.get(pi.packageName);
-                        if (lu != null && lu > 0L) {
-                            lastActivity = lu;
-                        } else if (pi.firstInstallTime > 0L) {
-                            lastActivity = pi.firstInstallTime;
-                        }
-                    }
-                    loaded.add(new AppEntry(label, pi.packageName, ver, apk, size, lastActivity, sys, false, game, icon, null));
+                    if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) sysPkgs.add(pi);
+                    else userPkgs.add(pi);
                 }
             } catch (Throwable ignored) {}
 
+            // PHASE 1 (Fast ~150-300ms): Installed user apps only, lazy icons -> show UI immediately!
+            final List<AppEntry> phase1 = new ArrayList<>(userPkgs.size());
+            for (PackageInfo pi : userPkgs) {
+                AppEntry entry = buildAppEntry(pm, pi, ssm, hasUsage, lastUsedMap, false);
+                if (entry != null) phase1.add(entry);
+            }
+            main.post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                dataLoaded = true;
+                setLoadingVisible(false);
+                allEntries.clear();
+                allEntries.addAll(phase1);
+                updateUsageBanner();
+                applyTabFilter(false);
+            });
+
+            // PHASE 2 (Silent Background): System apps + APK files -> merge without blocking user
+            final List<AppEntry> phase2 = new ArrayList<>(phase1.size() + sysPkgs.size() + 16);
+            phase2.addAll(phase1);
+            for (PackageInfo pi : sysPkgs) {
+                AppEntry entry = buildAppEntry(pm, pi, ssm, hasUsage, lastUsedMap, true);
+                if (entry != null) phase2.add(entry);
+            }
             try {
                 List<FileItem> apks = StorageEngine.listCategory(activity, StorageEngine.CAT_APPS, StorageEngine.SORT_DATE_DESC);
                 for (FileItem fi : apks) {
                     if (fi == null || fi.path == null) continue;
-                    loaded.add(new AppEntry(fi.name, fi.path, "APK", fi.path, fi.size, fi.lastModified, false, true, false, null, fi));
+                    phase2.add(new AppEntry(fi.name, fi.path, "APK", fi.path, fi.size, fi.lastModified, false, true, false, false, null, fi));
                 }
             } catch (Throwable ignored) {}
 
+            SESSION_CACHE = new ArrayList<>(phase2);
+            SESSION_CACHE_USAGE = hasUsage;
+
             main.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
-                dataLoaded = true;
                 allEntries.clear();
-                allEntries.addAll(loaded);
-                updateUsageBanner();
-                applyTabFilter(false);
+                allEntries.addAll(phase2);
+                if (!TAB_INSTALLED.equals(selectedTab)) {
+                    applyTabFilter(false);
+                }
                 if (hasUsage && onDataMutated != null) onDataMutated.run();
             });
         });
+    }
+
+    private AppEntry buildAppEntry(PackageManager pm, PackageInfo pi, StorageStatsManager ssm,
+                                   boolean hasUsage, Map<String, Long> lastUsedMap, boolean sys) {
+        try {
+            ApplicationInfo ai = pi.applicationInfo;
+            String apk = ai.publicSourceDir != null ? ai.publicSourceDir : ai.sourceDir;
+            if (apk == null) return null;
+            boolean game = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+            if (!game && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                game = (ai.category == ApplicationInfo.CATEGORY_GAME);
+            }
+            long size = StorageEngine.computeAppTotalBytes(activity, ai, ssm, hasUsage);
+            CharSequence lblCs = ai.loadLabel(pm);
+            String label = lblCs != null ? lblCs.toString() : pi.packageName;
+            Drawable cachedIcon = APP_ICON_CACHE.get(pi.packageName);
+            String ver = pi.versionName != null ? pi.versionName : "1.0";
+            long lastActivity = pi.lastUpdateTime > 0 ? pi.lastUpdateTime : pi.firstInstallTime;
+            if (hasUsage) {
+                Long lu = lastUsedMap.get(pi.packageName);
+                if (lu != null && lu > 0L) {
+                    lastActivity = lu;
+                } else if (pi.firstInstallTime > 0L) {
+                    lastActivity = pi.firstInstallTime;
+                }
+            }
+            boolean launchable = !sys
+                    && !com.filey.manager.engine.CleanEngine.isSystemHelperPackage(pi.packageName)
+                    && pm.getLaunchIntentForPackage(pi.packageName) != null;
+            return new AppEntry(label, pi.packageName, ver, apk, size, lastActivity, sys, false, game, launchable, cachedIcon, null);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private void applyTabFilter(boolean scrollToTop) {
@@ -809,7 +1016,7 @@ public class AppsPaneController {
         renderBiggestAppsRow(filtered);
         }
         if (tvEmpty != null) {
-            tvEmpty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+            tvEmpty.setVisibility(!isLoadingPhase1 && filtered.isEmpty() ? View.VISIBLE : View.GONE);
         }
         if (scrollToTop && !filtered.isEmpty()) {
             lvApps.setSelection(0);
@@ -841,13 +1048,20 @@ public class AppsPaneController {
             danger.add(new FileActionMenuHelper.SheetAction(R.drawable.ic_fl_trash, "Uninstall", dangerColor, true, () -> {
                 Intent i = new Intent(Intent.ACTION_DELETE);
                 i.setData(Uri.parse("package:" + app.packageName));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 activity.startActivity(i);
-                if (onDataMutated != null) onDataMutated.run();
             }));
         }
 
+        Drawable sheetIcon = app.icon != null ? app.icon : APP_ICON_CACHE.get(app.packageName);
+        if (sheetIcon == null && !app.isApkFile) {
+            try {
+                sheetIcon = activity.getPackageManager().getApplicationIcon(app.packageName);
+                if (sheetIcon != null) APP_ICON_CACHE.put(app.packageName, sheetIcon);
+            } catch (Throwable ignored) {}
+        }
         FileActionMenuHelper.showCustomTwoColumnMenu(
-                activity, app.icon, R.drawable.ic_fl_apps, accent,
+                activity, sheetIcon, R.drawable.ic_fl_apps, accent,
                 app.label, "v" + app.version + " \u00B7 " + FormatUtils.formatSize(app.apkSize),
                 primary, danger);
     }
@@ -1106,7 +1320,12 @@ public class AppsPaneController {
                 if (h.icon != null && h.icon.getVisibility() != View.GONE) h.icon.setVisibility(View.GONE);
                 if (h.thumb != null) {
                     if (h.thumb.getVisibility() != View.VISIBLE) h.thumb.setVisibility(View.VISIBLE);
-                    h.thumb.setImageDrawable(app.icon);
+                    if (app.icon != null) {
+                        h.thumb.setTag(app.packageName);
+                        h.thumb.setImageDrawable(app.icon);
+                    } else {
+                        bindLazyAppIcon(h.thumb, app.packageName);
+                    }
                 }
             }
 

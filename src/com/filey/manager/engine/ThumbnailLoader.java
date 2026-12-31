@@ -13,6 +13,7 @@ import android.graphics.Color;
 import android.graphics.ImageDecoder;
 import android.graphics.Rect;
 import android.graphics.Matrix;
+import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.pdf.PdfRenderer;
 import android.media.ExifInterface;
@@ -68,6 +69,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class ThumbnailLoader {
     private static final int TARGET_DIM = 400;
+    private static final int GRID_ANIM_TARGET_DIM = 280;
+    private static final long GRID_ANIM_MAX_FILE_BYTES = 25L * 1024L * 1024L;
+    private static final int GRID_ANIM_CACHE_MAX = 14;
     private static final int PDF_THUMB_W = 240;
     private static final int PDF_THUMB_H = 190;
     private static final int APK_ICON_DIM = 144;
@@ -88,9 +92,11 @@ public final class ThumbnailLoader {
     private static final int KIND_AUDIO = 5;
 
     private static volatile LruCache<String, Bitmap> memCache;
+    private static volatile LruCache<String, Drawable> animMemCache;
     private static final LruCache<String, String> durationCache = new LruCache<>(4096);
     private static volatile boolean mediaStoreDurationsWarmed = false;
     private static volatile ExecutorService decodePool;
+    private static volatile ExecutorService animPool;
     private static volatile ExecutorService diskIoPool;
     private static volatile ExecutorService durationPool;
     private static volatile ExecutorService prefetchPool;
@@ -99,8 +105,51 @@ public final class ThumbnailLoader {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final WeakHashMap<ImageView, Future<?>> ACTIVE_TASKS = new WeakHashMap<>();
+    private static final WeakHashMap<ImageView, Future<?>> ACTIVE_ANIM_TASKS = new WeakHashMap<>();
     private static final WeakHashMap<ImageView, PendingThumbRequest> PENDING_THUMBS = new WeakHashMap<>();
+    private static final WeakHashMap<ImageView, PendingAnimRequest> PENDING_ANIMS = new WeakHashMap<>();
+    private static final WeakHashMap<ImageView, Boolean> ANIM_ATTACH_REGISTERED = new WeakHashMap<>();
     private static final WeakHashMap<TextView, String> PENDING_DURATIONS = new WeakHashMap<>();
+
+    private static final View.OnAttachStateChangeListener ANIM_ATTACH_LISTENER =
+            new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    if (Build.VERSION.SDK_INT >= 28 && v instanceof ImageView) {
+                        Drawable d = ((ImageView) v).getDrawable();
+                        if (d instanceof AnimatedImageDrawable) {
+                            try {
+                                AnimatedImageDrawable anim = (AnimatedImageDrawable) d;
+                                if (!anim.isRunning()) anim.start();
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    if (Build.VERSION.SDK_INT >= 28 && v instanceof ImageView) {
+                        Drawable d = ((ImageView) v).getDrawable();
+                        if (d instanceof AnimatedImageDrawable) {
+                            try { ((AnimatedImageDrawable) d).stop(); } catch (Throwable ignored) {}
+                        }
+                    }
+                }
+            };
+
+    private static final class PendingAnimRequest {
+        final String path;
+        final WeakReference<ImageView> thumbRef;
+        final WeakReference<ImageView> iconRef;
+        final boolean fileMode;
+
+        PendingAnimRequest(String path, ImageView thumb, ImageView icon, boolean fileMode) {
+            this.path = path;
+            this.thumbRef = new WeakReference<>(thumb);
+            this.iconRef = icon != null ? new WeakReference<>(icon) : null;
+            this.fileMode = fileMode;
+        }
+    }
     private static final Set<String> PREFETCH_IN_FLIGHT = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final AtomicInteger DISK_WRITES = new AtomicInteger(0);
     private static volatile boolean scrollFlinging = false;
@@ -138,6 +187,7 @@ public final class ThumbnailLoader {
                 if (item == null || item.bmp == null || item.bmp.isRecycled()) continue;
                 ImageView tv = item.thumbRef.get();
                 if (tv == null || !item.path.equals(tv.getTag())) continue;
+                if (Build.VERSION.SDK_INT >= 28 && tv.getDrawable() instanceof AnimatedImageDrawable) continue;
                 if (item.fileMode) {
                     tv.setPadding(0, 0, 0, 0);
                     tv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -283,6 +333,24 @@ public final class ThumbnailLoader {
             }
         }
 
+        List<PendingAnimRequest> anims = null;
+        synchronized (PENDING_ANIMS) {
+            if (!PENDING_ANIMS.isEmpty()) {
+                anims = new ArrayList<>(PENDING_ANIMS.values());
+                PENDING_ANIMS.clear();
+            }
+        }
+        if (anims != null) {
+            for (PendingAnimRequest req : anims) {
+                ImageView tv = req.thumbRef.get();
+                if (tv == null || !req.path.equals(tv.getTag())) continue;
+                ImageView ic = req.iconRef != null ? req.iconRef.get() : null;
+                if (!tryBindCachedAnimated(req.path, tv, ic, req.fileMode)) {
+                    submitAnimatedThumbDecode(req.path, tv, ic, req.fileMode);
+                }
+            }
+        }
+
         List<Map.Entry<TextView, String>> durs = null;
         synchronized (PENDING_DURATIONS) {
             if (!PENDING_DURATIONS.isEmpty()) {
@@ -360,6 +428,29 @@ public final class ThumbnailLoader {
                 t.setPriority(Thread.MIN_PRIORITY);
                 return t;
             });
+            animMemCache = new LruCache<String, Drawable>(GRID_ANIM_CACHE_MAX) {
+                @Override
+                protected void entryRemoved(boolean evicted, String key, Drawable oldValue, Drawable newValue) {
+                    if (Build.VERSION.SDK_INT >= 28 && oldValue instanceof AnimatedImageDrawable && oldValue != newValue) {
+                        final AnimatedImageDrawable anim = (AnimatedImageDrawable) oldValue;
+                        MAIN.post(() -> {
+                            try {
+                                if (anim.getCallback() == null) anim.stop();
+                            } catch (Throwable ignored) {}
+                        });
+                    }
+                }
+            };
+            animPool = new ThreadPoolExecutor(
+                    2, 2,
+                    0L, TimeUnit.MILLISECONDS,
+                    new LifoBlockingDeque<>(),
+                    r -> {
+                        Thread t = new Thread(r, "FileyGifThumbDecode");
+                        t.setPriority(Thread.MIN_PRIORITY + 1);
+                        return t;
+                    }
+            );
         }
     }
 
@@ -434,6 +525,7 @@ public final class ThumbnailLoader {
 
     public static void clearCache() {
         if (memCache != null) memCache.evictAll();
+        if (animMemCache != null) animMemCache.evictAll();
         final File dir = diskCacheDir;
         if (dir != null && dir.exists()) {
             ExecutorService io = diskIoPool;
@@ -451,6 +543,7 @@ public final class ThumbnailLoader {
     /** Synchronous disk & memory thumbnail cache wipe returning exact bytes freed. */
     public static long clearCacheSync() {
         if (memCache != null) memCache.evictAll();
+        if (animMemCache != null) animMemCache.evictAll();
         long freed = 0L;
         File dir = diskCacheDir;
         if (dir == null && appContext != null) {
@@ -495,8 +588,12 @@ public final class ThumbnailLoader {
     public static void loadFile(String path, String mime, ImageView target, int fallbackIconRes) {
         if (target == null) return;
         ensureInit(target.getContext());
+        if (isAlreadyPlayingSameAnimated(path, target)) {
+            return;
+        }
         cancelPrevious(target);
         if (path == null || path.isEmpty()) {
+            stopAnimatedOnView(target);
             target.setTag(null);
             if (fallbackIconRes != 0) {
                 target.setImageResource(fallbackIconRes);
@@ -506,6 +603,7 @@ public final class ThumbnailLoader {
         }
         final int kind = detectKind(path, mime);
         if (kind == KIND_NONE) {
+            stopAnimatedOnView(target);
             target.setTag(null);
             if (fallbackIconRes != 0) {
                 target.setImageResource(fallbackIconRes);
@@ -513,7 +611,12 @@ public final class ThumbnailLoader {
             }
             return;
         }
+        stopAnimatedOnView(target);
         target.setTag(path);
+        final boolean isGif = isGridAnimatedCandidate(path, mime);
+        if (isGif && !scrollFlinging && tryBindCachedAnimated(path, target, null, true)) {
+            return;
+        }
         Bitmap memHit = memCache.get(path);
         if (memHit != null && !memHit.isRecycled()) {
             MotionSpec.resetThumbnailAlpha(target);
@@ -522,6 +625,9 @@ public final class ThumbnailLoader {
             target.clearColorFilter();
             target.setImageBitmap(memHit);
             if (target.getVisibility() != View.VISIBLE) target.setVisibility(View.VISIBLE);
+            if (isGif) {
+                scheduleOrSubmitAnimated(path, target, null, true);
+            }
             return;
         }
         if (fallbackIconRes != 0) {
@@ -535,9 +641,17 @@ public final class ThumbnailLoader {
             synchronized (PENDING_THUMBS) {
                 PENDING_THUMBS.put(target, new PendingThumbRequest(path, kind, target, null, fallbackIconRes, true));
             }
+            if (isGif) {
+                synchronized (PENDING_ANIMS) {
+                    PENDING_ANIMS.put(target, new PendingAnimRequest(path, target, null, true));
+                }
+            }
             return;
         }
         submitFileDecode(path, kind, target);
+        if (isGif) {
+            submitAnimatedThumbDecode(path, target, null, true);
+        }
     }
 
     private static void submitFileDecode(final String path, final int kind, final ImageView target) {
@@ -568,9 +682,16 @@ public final class ThumbnailLoader {
     public static void load(String path, String mime, ImageView thumbView, ImageView fallbackIcon) {
         if (thumbView == null) return;
         ensureInit(thumbView.getContext());
+        if (isAlreadyPlayingSameAnimated(path, thumbView)) {
+            if (fallbackIcon != null && fallbackIcon.getVisibility() != View.GONE) {
+                fallbackIcon.setVisibility(View.GONE);
+            }
+            return;
+        }
         cancelPrevious(thumbView);
 
         if (path == null || path.isEmpty()) {
+            stopAnimatedOnView(thumbView);
             thumbView.setTag(null);
             showFallback(thumbView, fallbackIcon);
             return;
@@ -578,17 +699,27 @@ public final class ThumbnailLoader {
 
         final int kind = detectKind(path, mime);
         if (kind == KIND_NONE) {
+            stopAnimatedOnView(thumbView);
             thumbView.setTag(null);
             showFallback(thumbView, fallbackIcon);
             return;
         }
 
+        stopAnimatedOnView(thumbView);
         thumbView.setTag(path);
+
+        final boolean isGif = isGridAnimatedCandidate(path, mime);
+        if (isGif && !scrollFlinging && tryBindCachedAnimated(path, thumbView, fallbackIcon, false)) {
+            return;
+        }
 
         // Fast L1 RAM lookup (always binds immediately even during high-speed fling)
         Bitmap memHit = memCache.get(path);
         if (memHit != null && !memHit.isRecycled()) {
             showBitmap(thumbView, fallbackIcon, memHit);
+            if (isGif) {
+                scheduleOrSubmitAnimated(path, thumbView, fallbackIcon, false);
+            }
             return;
         }
 
@@ -598,10 +729,18 @@ public final class ThumbnailLoader {
             synchronized (PENDING_THUMBS) {
                 PENDING_THUMBS.put(thumbView, new PendingThumbRequest(path, kind, thumbView, fallbackIcon, 0, false));
             }
+            if (isGif) {
+                synchronized (PENDING_ANIMS) {
+                    PENDING_ANIMS.put(thumbView, new PendingAnimRequest(path, thumbView, fallbackIcon, false));
+                }
+            }
             return;
         }
 
         submitThumbDecode(path, kind, thumbView, fallbackIcon);
+        if (isGif) {
+            submitAnimatedThumbDecode(path, thumbView, fallbackIcon, false);
+        }
     }
 
     private static void submitThumbDecode(final String path, final int kind, final ImageView thumbView, final ImageView fallbackIcon) {
@@ -648,6 +787,11 @@ public final class ThumbnailLoader {
         long s = totalSec % 60L;
         if (h > 0L) return String.format(Locale.US, "%d:%02d:%02d", h, m, s);
         return String.format(Locale.US, "%d:%02d", m, s);
+    }
+
+    public static String getCachedDurationString(String path) {
+        if (path == null || path.isEmpty()) return null;
+        return durationCache.get(path);
     }
 
     public static void putCachedDuration(String path, long durationMs) {
@@ -771,11 +915,149 @@ public final class ThumbnailLoader {
         synchronized (PENDING_THUMBS) {
             PENDING_THUMBS.remove(view);
         }
+        synchronized (PENDING_ANIMS) {
+            PENDING_ANIMS.remove(view);
+        }
         synchronized (ACTIVE_TASKS) {
             Future<?> prev = ACTIVE_TASKS.remove(view);
             if (prev != null && !prev.isDone()) {
                 prev.cancel(true);
             }
+        }
+        synchronized (ACTIVE_ANIM_TASKS) {
+            Future<?> prevAnim = ACTIVE_ANIM_TASKS.remove(view);
+            if (prevAnim != null && !prevAnim.isDone()) {
+                prevAnim.cancel(true);
+            }
+        }
+    }
+
+    private static boolean isGridAnimatedCandidate(String path, String mime) {
+        if (Build.VERSION.SDK_INT < 28 || path == null || path.isEmpty()) return false;
+        if (mime != null && "image/gif".equalsIgnoreCase(mime)) return true;
+        return path.toLowerCase(Locale.US).endsWith(".gif");
+    }
+
+    private static boolean isAlreadyPlayingSameAnimated(String path, ImageView view) {
+        if (Build.VERSION.SDK_INT < 28 || path == null || view == null) return false;
+        if (!path.equals(view.getTag())) return false;
+        Drawable d = view.getDrawable();
+        if (d instanceof AnimatedImageDrawable) {
+            AnimatedImageDrawable anim = (AnimatedImageDrawable) d;
+            if (!anim.isRunning() && view.isAttachedToWindow()) {
+                try { anim.start(); } catch (Throwable ignored) {}
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static void stopAnimatedOnView(ImageView view) {
+        if (Build.VERSION.SDK_INT < 28 || view == null) return;
+        Drawable d = view.getDrawable();
+        if (d instanceof AnimatedImageDrawable) {
+            try { ((AnimatedImageDrawable) d).stop(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void ensureAnimAttachListener(ImageView view) {
+        synchronized (ANIM_ATTACH_REGISTERED) {
+            if (!Boolean.TRUE.equals(ANIM_ATTACH_REGISTERED.get(view))) {
+                view.addOnAttachStateChangeListener(ANIM_ATTACH_LISTENER);
+                ANIM_ATTACH_REGISTERED.put(view, Boolean.TRUE);
+            }
+        }
+    }
+
+    private static void bindAnimatedToView(ImageView tv, ImageView fallbackIcon, Drawable drawable, boolean fileMode) {
+        if (Build.VERSION.SDK_INT < 28 || tv == null || !(drawable instanceof AnimatedImageDrawable)) return;
+        MotionSpec.resetThumbnailAlpha(tv);
+        if (fileMode) {
+            tv.setPadding(0, 0, 0, 0);
+            tv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        }
+        tv.clearColorFilter();
+        tv.setImageDrawable(drawable);
+        if (tv.getVisibility() != View.VISIBLE) tv.setVisibility(View.VISIBLE);
+        if (fallbackIcon != null && fallbackIcon.getVisibility() != View.GONE) {
+            fallbackIcon.setVisibility(View.GONE);
+        }
+        ensureAnimAttachListener(tv);
+        AnimatedImageDrawable anim = (AnimatedImageDrawable) drawable;
+        if (tv.isAttachedToWindow()) {
+            try {
+                if (!anim.isRunning()) anim.start();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean tryBindCachedAnimated(String path, ImageView target, ImageView fallbackIcon, boolean fileMode) {
+        if (Build.VERSION.SDK_INT < 28 || animMemCache == null || path == null || target == null) return false;
+        Drawable cached = animMemCache.get(path);
+        if (cached instanceof AnimatedImageDrawable) {
+            // Avoid stealing a drawable currently attached to a different visible ImageView
+            Drawable.Callback cb = cached.getCallback();
+            if (cb != null && cb != target) {
+                return false;
+            }
+            bindAnimatedToView(target, fallbackIcon, cached, fileMode);
+            return true;
+        }
+        return false;
+    }
+
+    private static void scheduleOrSubmitAnimated(String path, ImageView target, ImageView fallbackIcon, boolean fileMode) {
+        if (scrollFlinging) {
+            synchronized (PENDING_ANIMS) {
+                PENDING_ANIMS.put(target, new PendingAnimRequest(path, target, fallbackIcon, fileMode));
+            }
+            return;
+        }
+        submitAnimatedThumbDecode(path, target, fallbackIcon, fileMode);
+    }
+
+    private static void submitAnimatedThumbDecode(final String path, final ImageView target,
+                                                  final ImageView fallbackIcon, final boolean fileMode) {
+        if (Build.VERSION.SDK_INT < 28 || animPool == null || target == null || path == null) return;
+        final WeakReference<ImageView> thumbRef = new WeakReference<>(target);
+        final WeakReference<ImageView> iconRef = fallbackIcon != null ? new WeakReference<>(fallbackIcon) : null;
+        Future<?> future = animPool.submit(() -> {
+            if (Thread.currentThread().isInterrupted() || scrollFlinging) return;
+            ImageView tvCheck = thumbRef.get();
+            if (tvCheck == null || !path.equals(tvCheck.getTag())) return;
+            File src = new File(path);
+            if (!src.exists() || src.isDirectory()) return;
+            long len = src.length();
+            if (len <= 0L || len > GRID_ANIM_MAX_FILE_BYTES) return;
+            try {
+                Drawable d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(src), (decoder, info, s) -> {
+                    Size sz = info.getSize();
+                    int sw = sz.getWidth();
+                    int sh = sz.getHeight();
+                    int longest = Math.max(sw, sh);
+                    if (longest > GRID_ANIM_TARGET_DIM) {
+                        float ratio = (float) GRID_ANIM_TARGET_DIM / (float) longest;
+                        decoder.setTargetSize(
+                                Math.max(1, Math.round(sw * ratio)),
+                                Math.max(1, Math.round(sh * ratio)));
+                    }
+                });
+                if (!(d instanceof AnimatedImageDrawable) || Thread.currentThread().isInterrupted()) return;
+                if (animMemCache != null) {
+                    animMemCache.put(path, d);
+                }
+                MAIN.post(() -> {
+                    ImageView tv = thumbRef.get();
+                    if (tv == null || !path.equals(tv.getTag())) {
+                        try { ((AnimatedImageDrawable) d).stop(); } catch (Throwable ignored) {}
+                        return;
+                    }
+                    bindAnimatedToView(tv, iconRef != null ? iconRef.get() : null, d, fileMode);
+                });
+            } catch (Throwable ignored) {}
+        });
+        synchronized (ACTIVE_ANIM_TASKS) {
+            ACTIVE_ANIM_TASKS.put(target, future);
         }
     }
 

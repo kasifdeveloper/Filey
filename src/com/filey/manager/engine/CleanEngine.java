@@ -271,6 +271,41 @@ public final class CleanEngine {
     }
 
     /**
+     * Instant (<1ms) in-memory + disk-snapshot pruning when an app is uninstalled,
+     * keeping Clean tab accurate immediately without wiping the full cache.
+     */
+    public static void removePackageFromCache(Context ctx, String packageName) {
+        if (packageName == null || packageName.isEmpty()) return;
+        CleanReport rep = cachedReport;
+        if (rep == null && ctx != null) {
+            rep = loadDiskSnapshotIfFresh(ctx);
+        }
+        if (rep == null) return;
+        boolean changed = false;
+        long bytes = 0L;
+        List<UnusedAppEntry> surviving = new ArrayList<>(rep.unusedApps.size());
+        for (UnusedAppEntry e : rep.unusedApps) {
+            if (e == null) continue;
+            if (packageName.equals(e.packageName)) {
+                changed = true;
+                continue;
+            }
+            surviving.add(e);
+            bytes += Math.max(0L, e.sizeBytes);
+        }
+        if (changed) {
+            rep.unusedApps.clear();
+            rep.unusedApps.addAll(surviving);
+            rep.unusedAppsBytes = bytes;
+            if (ctx != null) {
+                final Context appCtx = ctx.getApplicationContext();
+                final CleanReport snap = rep.copySnapshot();
+                CLEAN_IO.execute(() -> saveDiskSnapshot(appCtx, snap));
+            }
+        }
+    }
+
+    /**
      * Instant (<2ms) in-memory pruning of deleted/trashed paths from cachedReport + disk snapshot.
      * Prevents CleanReview delete/trash from blocking on a full synchronous rescan.
      */
@@ -787,9 +822,12 @@ public final class CleanEngine {
 
         // STAGE 0: Instant junk cache scan (~15ms) so Junk files row appears immediately on open
         scanRealJunkCaches(appCtx, root, report);
-        if (report.totalJunkBytes() > 0L || !report.junkItems.isEmpty()) {
+        // Only publish Stage-0 quick junk update when we have a valid previous snapshot to merge with;
+        // on a cold/post-delete fresh scan (prevReport == null), wait for Stage-1 (~200ms) so the
+        // Clean banner never flashes a misleading tiny ~81 MB junk-only total.
+        if (prevReport != null && (report.totalJunkBytes() > 0L || !report.junkItems.isEmpty())) {
             CleanReport quickJunkSnap = report.copySnapshot();
-            if (prevReport != null) {
+            {
                 quickJunkSnap.oldScreenshots.addAll(prevReport.oldScreenshots);
                 quickJunkSnap.screenshotsBytes = prevReport.screenshotsBytes;
                 quickJunkSnap.largeFiles.addAll(prevReport.largeFiles);
@@ -1346,6 +1384,17 @@ public final class CleanEngine {
         }
     }
 
+    public static boolean isSystemHelperPackage(String pkg) {
+        if (pkg == null) return true;
+        String p = pkg.toLowerCase(Locale.ROOT);
+        return p.equals("com.google.android.safetycore")
+                || p.equals("com.google.android.contactkeys")
+                || p.equals("com.android.devverifier")
+                || p.equals("com.google.android.verifier")
+                || p.startsWith("com.android.providers.")
+                || p.startsWith("com.google.android.overlay.");
+    }
+
     private static void scanUnusedApps(Context ctx, CleanReport report) {
         try {
             PackageManager pm = ctx.getPackageManager();
@@ -1383,6 +1432,9 @@ public final class CleanEngine {
                 ApplicationInfo ai = pi.applicationInfo;
                 if (selfPkg.equals(pi.packageName)) continue;
                 if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+                if ((ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) continue;
+                if (isSystemHelperPackage(pi.packageName)) continue;
+                if (pm.getLaunchIntentForPackage(pi.packageName) == null) continue;
 
                 long lastUsed;
                 Long tracked = usageMap.get(pi.packageName);

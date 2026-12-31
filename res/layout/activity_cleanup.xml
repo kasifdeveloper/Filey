@@ -54,6 +54,12 @@
             </LinearLayout>
 
             
+            <com.filey.manager.ui.view.M3ExpressiveProgressView android:id="@+id/progress_cu_linear" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:layout_marginTop="10dp" android:visibility="gone" />
+
+            <FrameLayout android:id="@+id/container_cu_loading" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="44dp" android:paddingBottom="44dp" android:visibility="gone">
+                <com.filey.manager.ui.view.M3LoadingIndicatorView android:id="@+id/progress_cu_loading" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" />
+            </FrameLayout>
+
             <LinearLayout android:id="@+id/container_cu_cards" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="vertical" />
 
             

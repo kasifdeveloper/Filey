@@ -218,7 +218,7 @@ public final class FileActionMenuHelper {
                         });
                     });
                 }));
-        if (cb != null) {
+        if (cb != null && item.isDirectory) {
             primary.add(new ActionEntry(R.drawable.ic_fl_zip, activity.getString(R.string.action_compress), neutral, textPrimary, false, () -> {
                 sheet.dismiss();
                 cb.onCompress(item);

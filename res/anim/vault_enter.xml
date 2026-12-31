@@ -2,17 +2,16 @@
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:shareInterpolator="false">
     <scale
-        android:duration="265"
-        android:fromXScale="0.93"
-        android:fromYScale="0.93"
+        android:duration="270"
+        android:fromXScale="0.94"
+        android:fromYScale="0.94"
         android:interpolator="@interpolator/m3_standard_spatial"
         android:pivotX="50%"
         android:pivotY="50%"
         android:toXScale="1.0"
         android:toYScale="1.0" />
     <alpha
-        android:startOffset="35"
-        android:duration="190"
+        android:duration="210"
         android:fromAlpha="0.0"
         android:interpolator="@interpolator/m3_effects_default"
         android:toAlpha="1.0" />

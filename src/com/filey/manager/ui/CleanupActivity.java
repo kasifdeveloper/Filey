@@ -54,6 +54,9 @@ public class CleanupActivity extends BaseFileyActivity {
     private ViewGroup barTrack;
     private View barFill, dotTrash;
     private LinearLayout cardsContainer;
+    private View containerLoading;
+    private com.filey.manager.ui.view.M3LoadingIndicatorView progressLoading;
+    private com.filey.manager.ui.view.M3ExpressiveProgressView progressLinear;
     private String lastDashboardSig = "";
     private View ivRefreshIcon;
     private ValueAnimator refreshSpinAnim;
@@ -64,6 +67,7 @@ public class CleanupActivity extends BaseFileyActivity {
             if (isFinishing() || isDestroyed()) return;
             tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(partial);
+            updateLoadingIndicators(false, scanInFlight && !partial.stage2Complete);
         }
 
         @Override
@@ -73,6 +77,7 @@ public class CleanupActivity extends BaseFileyActivity {
             if (isFinishing() || isDestroyed()) return;
             tvStatus.setVisibility(View.VISIBLE);
             renderDashboardIfChanged(full);
+            updateLoadingIndicators(false, false);
         }
     };
 
@@ -88,6 +93,9 @@ public class CleanupActivity extends BaseFileyActivity {
         barFill = findViewById(R.id.bar_cu_fill);
         dotTrash = findViewById(R.id.dot_cu_trash);
         cardsContainer = findViewById(R.id.container_cu_cards);
+        containerLoading = findViewById(R.id.container_cu_loading);
+        progressLoading = findViewById(R.id.progress_cu_loading);
+        progressLinear = findViewById(R.id.progress_cu_linear);
 
         GradientDrawable fillBg = new GradientDrawable();
         fillBg.setColor(getColor(R.color.fy_hero_text));
@@ -140,6 +148,23 @@ public class CleanupActivity extends BaseFileyActivity {
 
         loadStorageAndTrashHeader();
         runScan(cached == null, cached == null);
+    }
+
+    private void updateLoadingIndicators(boolean showCentered, boolean showLinear) {
+        if (progressLoading != null) progressLoading.refreshTheme(this);
+        if (progressLinear != null) progressLinear.refreshTheme(this);
+        if (containerLoading != null) {
+            containerLoading.setVisibility(showCentered ? View.VISIBLE : View.GONE);
+        }
+        if (progressLinear != null) {
+            if (showLinear && !showCentered) {
+                progressLinear.setIndeterminate(true);
+                progressLinear.setVisibility(View.VISIBLE);
+            } else {
+                progressLinear.setIndeterminate(false);
+                progressLinear.setVisibility(View.GONE);
+            }
+        }
     }
 
     private void startRefreshSpin() {
@@ -254,9 +279,14 @@ public class CleanupActivity extends BaseFileyActivity {
             return;
         }
         scanInFlight = true;
-        if (showQuietIndicator && cached == null && cardsContainer.getChildCount() == 0) {
-            tvStatus.setText("Checking storage\u2026");
+        startRefreshSpin();
+        boolean emptyState = (cached == null && cardsContainer.getChildCount() == 0);
+        if (emptyState) {
+            tvStatus.setText("Scanning\u2026");
             tvStatus.setVisibility(View.VISIBLE);
+            updateLoadingIndicators(true, false);
+        } else {
+            updateLoadingIndicators(false, true);
         }
         CleanEngine.scanAsync(this, force, scanListener);
     }

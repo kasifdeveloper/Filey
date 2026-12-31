@@ -244,6 +244,7 @@ public class ImagePagerView extends FrameLayout {
             nextView = oldPrev;
             nextBmp = null;
             nextView.setImageDrawable(null);
+            prevView.stopAnimation();
             prevView.fitToView();
         } else if (delta < 0) {
             ZoomImageView oldNext = nextView;
@@ -256,6 +257,7 @@ public class ImagePagerView extends FrameLayout {
             prevView = oldNext;
             prevBmp = null;
             prevView.setImageDrawable(null);
+            nextView.stopAnimation();
             nextView.fitToView();
         }
     }

@@ -1409,17 +1409,29 @@ public final class CategoryHeroBuilder {
             String p = item.path;
             tvDur.setTag(p);
             String cached = p != null ? DURATION_CACHE.get(p) : null;
+            if (cached == null && p != null) {
+                String preDur = ThumbnailLoader.getCachedDurationString(p);
+                if (preDur != null && !preDur.isEmpty()) {
+                    cached = preDur;
+                    DURATION_CACHE.put(p, cached);
+                }
+            }
             if (cached != null) {
                 tvDur.setText(cached);
+                tvDur.setVisibility(View.VISIBLE);
             } else {
-                tvDur.setText(FormatUtils.formatSize(item.size));
+                tvDur.setText("");
+                tvDur.setVisibility(View.INVISIBLE);
                 if (p != null && !ThumbnailLoader.isScrollFlinging()) {
                     META_IO.execute(() -> {
                         String durStr = probeDuration(p);
                         if (durStr != null) {
                             DURATION_CACHE.put(p, durStr);
                             MAIN.post(() -> {
-                                if (p.equals(tvDur.getTag())) tvDur.setText(durStr);
+                                if (p.equals(tvDur.getTag())) {
+                                    tvDur.setText(durStr);
+                                    tvDur.setVisibility(View.VISIBLE);
+                                }
                             });
                         }
                     });
@@ -1440,15 +1452,28 @@ public final class CategoryHeroBuilder {
                         if (item != null && item.path != null && tvDur != null) {
                             final String p = item.path;
                             String cached = DURATION_CACHE.get(p);
+                            if (cached == null) {
+                                String preDur = ThumbnailLoader.getCachedDurationString(p);
+                                if (preDur != null && !preDur.isEmpty()) {
+                                    cached = preDur;
+                                    DURATION_CACHE.put(p, cached);
+                                }
+                            }
                             if (cached != null) {
-                                if (p.equals(tvDur.getTag())) tvDur.setText(cached);
+                                if (p.equals(tvDur.getTag())) {
+                                    tvDur.setText(cached);
+                                    tvDur.setVisibility(View.VISIBLE);
+                                }
                             } else {
                                 META_IO.execute(() -> {
                                     String durStr = probeDuration(p);
                                     if (durStr != null) {
                                         DURATION_CACHE.put(p, durStr);
                                         MAIN.post(() -> {
-                                            if (p.equals(tvDur.getTag())) tvDur.setText(durStr);
+                                            if (p.equals(tvDur.getTag())) {
+                                                tvDur.setText(durStr);
+                                                tvDur.setVisibility(View.VISIBLE);
+                                            }
                                         });
                                     }
                                 });

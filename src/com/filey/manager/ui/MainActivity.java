@@ -295,6 +295,12 @@ public class MainActivity extends BaseFileyActivity
                 if (!isFinishing() && !isDestroyed()) openAppearanceInWindow(retTab);
             });
         }
+        android.os.Looper.myQueue().addIdleHandler(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                com.filey.manager.engine.FileyUpdateManager.checkSilentlyIfDue(MainActivity.this);
+            }
+            return false;
+        });
     }
 
     @Override
@@ -311,6 +317,7 @@ public class MainActivity extends BaseFileyActivity
         else if (activeTab == TAB_STORAGE && storagePane != null) storagePane.onHostResume();
         else if (activeTab == TAB_FOLDER && folderPane != null) folderPane.onHostResume();
         else if (activeTab == TAB_APPS && appsPane != null) appsPane.onHostResume();
+        else if (activeTab == TAB_CLEAN_REVIEW && cleanReviewPane != null) cleanReviewPane.onHostResume();
         if (reopenDrawerOnResume) {
             reopenDrawerOnResume = false;
             if (!drawerOpen) openDrawerInstant();
@@ -563,6 +570,14 @@ public class MainActivity extends BaseFileyActivity
         findViewById(R.id.drawer_item_settings).setOnClickListener(v -> {
             closeDrawer();
             openSettingsInWindow();
+        });
+
+        // Pre-inflate FolderPaneController once Home is idle so the 1st tap on Internal Storage / Audio has 0ms inflation jerk
+        Looper.myQueue().addIdleHandler(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                ensureFolderPane();
+            }
+            return false;
         });
     }
 
@@ -1832,40 +1847,11 @@ public class MainActivity extends BaseFileyActivity
         targetPane.bringToFront();
 
         if (prevPane == null) {
-            // Home -> Pane: Material 3 Shared Axis Z (depth) or Shared Axis X (30dp glide + crossfade)
+            // Home -> Pane: frame-locked Material 3 entrance (zero flash, zero GPU layer stall)
             MotionSpec.resetViewTransform(targetPane);
             targetPane.setVisibility(View.VISIBLE);
             prepareInWindowHostVisible();
-            if (homeRootView != null && !MotionSpec.isReducedMotion(this)) {
-                homeRootView.animate().cancel();
-                if (useDepthZ) {
-                    homeRootView.setTranslationX(0f);
-                    homeRootView.animate()
-                            .scaleX(0.96f)
-                            .scaleY(0.96f)
-                            .setDuration(MotionSpec.DUR_M3_SHARED_AXIS)
-                            .setInterpolator(MotionSpec.M3_STANDARD_SPATIAL)
-                            .withLayer()
-                            .setListener(null)
-                            .start();
-                } else {
-                    float shift = ThemeHelper.dp(this, 28f);
-                    homeRootView.setScaleX(1f);
-                    homeRootView.setScaleY(1f);
-                    homeRootView.animate()
-                            .translationX(-shift)
-                            .setDuration(MotionSpec.DUR_M3_SHARED_AXIS)
-                            .setInterpolator(MotionSpec.M3_STANDARD_SPATIAL)
-                            .withLayer()
-                            .setListener(null)
-                            .start();
-                }
-            }
-            if (useDepthZ) {
-                MotionSpec.playSharedAxisZ(inWindowHost, null, true, null);
-            } else {
-                MotionSpec.playSharedAxisX(inWindowHost, null, true, null);
-            }
+            MotionSpec.playEnterHostFromHome(inWindowHost, homeRootView, useDepthZ);
         } else {
             // Pane -> Pane: choreographed Material 3 Shared Axis X or Z
             prepareInWindowHostVisible();
@@ -1954,7 +1940,7 @@ public class MainActivity extends BaseFileyActivity
         activeTab = TAB_APPS;
         if (appsPane == null) {
             appsPane = new AppsPaneController(this, inWindowHost, this::exitAppsPane);
-            appsPane.setOnDataMutated(this::markDataMutated);
+            appsPane.setOnDataMutated(this::markDataMutatedKeepCleanCache);
             appsPane.getView().setVisibility(View.GONE);
             inWindowHost.addView(appsPane.getView(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));

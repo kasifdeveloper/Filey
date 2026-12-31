@@ -30,7 +30,7 @@ public final class MotionSpec {
 
     // Official Material 3 Expressive & Standard physics curves (pure PathInterpolator, zero deps)
     // Spatial: movement, size, position, shape
-    public static final Interpolator M3_STANDARD_SPATIAL = new PathInterpolator(0.27f, 1.06f, 0.18f, 1.00f);
+    public static final Interpolator M3_STANDARD_SPATIAL = new PathInterpolator(0.05f, 0.70f, 0.10f, 1.00f);
     public static final Interpolator M3_EXPRESSIVE_FAST_SPATIAL = new PathInterpolator(0.42f, 1.67f, 0.21f, 0.90f);
     public static final Interpolator M3_EXPRESSIVE_DEFAULT_SPATIAL = new PathInterpolator(0.38f, 1.21f, 0.22f, 1.00f);
     // Effects: alpha/opacity and color (critically damped — zero overshoot)
@@ -54,10 +54,10 @@ public final class MotionSpec {
     // Material 3 transition durations (ms)
     public static final long DUR_M3_EFFECTS_FAST = 150L;
     public static final long DUR_M3_EFFECTS_DEFAULT = 200L;
-    public static final long DUR_M3_SHARED_AXIS = 265L;
-    public static final long DUR_M3_FADE_OUT = 90L;
-    public static final long DUR_M3_FADE_IN = 190L;
-    public static final long DUR_M3_DRILL = 220L;
+    public static final long DUR_M3_SHARED_AXIS = 280L;
+    public static final long DUR_M3_FADE_OUT = 80L;
+    public static final long DUR_M3_FADE_IN = 140L;
+    public static final long DUR_M3_DRILL = 240L;
 
     private static final String TAG_DRILL_SNAP = "filey_drill_snap";
 
@@ -605,20 +605,20 @@ public final class MotionSpec {
         if (activeContent == null) return;
 
         final float dx = ThemeHelper.dp(host.getContext(), 24f) * (navDir > 0 ? 1f : -1f);
+        cancelAlphaAnim(activeContent);
         activeContent.animate().cancel();
         activeContent.setTranslationX(dx);
         activeContent.setTranslationY(0f);
         activeContent.setScaleX(1f);
         activeContent.setScaleY(1f);
-        activeContent.setAlpha(0.0f);
+        activeContent.setAlpha(0f);
         activeContent.animate()
                 .translationX(0f)
+                .alpha(1f)
                 .setDuration(DUR_M3_DRILL)
                 .setInterpolator(M3_STANDARD_SPATIAL)
-                .withLayer()
                 .setListener(null)
                 .start();
-        startTrackedAlpha(activeContent, 0f, 1f, 0L, DUR_M3_EFFECTS_FAST, M3_EFFECTS_FAST);
     }
 
     private static void cleanupDrillSnapshot(ViewGroup host) {
@@ -838,8 +838,87 @@ public final class MotionSpec {
     }
 
     /**
-     * Official Material 3 Shared Axis X (30dp horizontal glide + choreographed crossfade).
-     * Zero 100% hard-slide; rapid-tap safe with tracked alpha cancellation.
+     * Frame-locked Home -> In-Window Host Material 3 entrance (zero flash, zero double-layer stall).
+     * Both homeRoot and host begin on the exact same post-layout frame.
+     */
+    public static void playEnterHostFromHome(View host, View homeRoot, boolean useDepthZ) {
+        if (host == null) return;
+        cancelAlphaAnim(host);
+        host.animate().cancel();
+        host.setTranslationY(0f);
+        host.setVisibility(View.VISIBLE);
+        if (isReducedMotion(host.getContext())) {
+            resetViewTransform(host);
+            if (homeRoot != null) resetViewTransform(homeRoot);
+            return;
+        }
+        final float shiftIn = ThemeHelper.dp(host.getContext(), 36f);
+        final float shiftHome = ThemeHelper.dp(host.getContext(), 24f);
+        if (useDepthZ) {
+            host.setTranslationX(0f);
+            host.setScaleX(0.94f);
+            host.setScaleY(0.94f);
+        } else {
+            host.setScaleX(1f);
+            host.setScaleY(1f);
+            host.setTranslationX(shiftIn);
+        }
+        host.setAlpha(0f);
+
+        host.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                host.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (host.getVisibility() != View.VISIBLE) {
+                    resetViewTransform(host);
+                    return true;
+                }
+                if (homeRoot != null) {
+                    cancelAlphaAnim(homeRoot);
+                    homeRoot.animate().cancel();
+                    if (useDepthZ) {
+                        homeRoot.setTranslationX(0f);
+                        homeRoot.animate()
+                                .scaleX(0.965f)
+                                .scaleY(0.965f)
+                                .setDuration(DUR_M3_SHARED_AXIS)
+                                .setInterpolator(M3_STANDARD_SPATIAL)
+                                .setListener(null)
+                                .start();
+                    } else {
+                        homeRoot.setScaleX(1f);
+                        homeRoot.setScaleY(1f);
+                        homeRoot.animate()
+                                .translationX(-shiftHome)
+                                .setDuration(DUR_M3_SHARED_AXIS)
+                                .setInterpolator(M3_STANDARD_SPATIAL)
+                                .setListener(null)
+                                .start();
+                    }
+                }
+                host.animate()
+                        .translationX(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setDuration(DUR_M3_SHARED_AXIS)
+                        .setInterpolator(M3_STANDARD_SPATIAL)
+                        .setListener(new AnimatorListenerAdapter() {
+                            @Override public void onAnimationEnd(Animator a) {
+                                host.animate().setListener(null);
+                                host.setTranslationX(0f);
+                                host.setScaleX(1f);
+                                host.setScaleY(1f);
+                                host.setAlpha(1f);
+                            }
+                        })
+                        .start();
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Official Material 3 Shared Axis X (36dp horizontal glide + unified fade, frame-locked).
      */
     public static void playSharedAxisX(View incoming, View outgoing, boolean forward, Runnable onEnd) {
         final float dir = forward ? 1f : -1f;
@@ -866,52 +945,58 @@ public final class MotionSpec {
             return;
         }
         final float shiftPx = ThemeHelper.dp(
-                incoming != null ? incoming.getContext() : outgoing.getContext(), 30f);
-
-        if (outgoing != null && outgoing.getVisibility() == View.VISIBLE) {
-            outgoing.setTranslationX(0f);
-            outgoing.animate()
-                    .translationX(-shiftPx * dir)
-                    .setDuration(DUR_M3_SHARED_AXIS)
-                    .setInterpolator(M3_STANDARD_SPATIAL)
-                    .withLayer()
-                    .setListener(null)
-                    .start();
-            startTrackedAlpha(outgoing, outgoing.getAlpha(), 0f, 0L, DUR_M3_FADE_OUT, M3_EFFECTS_FAST);
-        }
+                incoming != null ? incoming.getContext() : outgoing.getContext(), 36f);
 
         if (incoming != null) {
             incoming.setTranslationX(shiftPx * dir);
-            incoming.animate()
-                    .translationX(0f)
-                    .setDuration(DUR_M3_SHARED_AXIS)
-                    .setInterpolator(M3_STANDARD_SPATIAL)
-                    .withLayer()
-                    .setListener(new AnimatorListenerAdapter() {
-                        private boolean cancelled = false;
-                        @Override public void onAnimationCancel(Animator a) {
-                            cancelled = true;
-                            incoming.animate().setListener(null);
-                        }
-                        @Override public void onAnimationEnd(Animator a) {
-                            incoming.animate().setListener(null);
-                            if (!cancelled) {
-                                incoming.setTranslationX(0f);
-                                incoming.setAlpha(1f);
-                                if (onEnd != null) onEnd.run();
-                            }
-                        }
-                    })
-                    .start();
-            startTrackedAlpha(incoming, 0f, 1f, 45L, DUR_M3_FADE_IN, M3_EFFECTS_DEFAULT);
+            incoming.setAlpha(0f);
+            incoming.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    incoming.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (incoming.getVisibility() != View.VISIBLE) {
+                        resetViewTransform(incoming);
+                        return true;
+                    }
+                    if (outgoing != null && outgoing.getVisibility() == View.VISIBLE) {
+                        outgoing.animate()
+                                .translationX(-shiftPx * 0.75f * dir)
+                                .alpha(0f)
+                                .setDuration(200L)
+                                .setInterpolator(M3_STANDARD_SPATIAL)
+                                .setListener(null)
+                                .start();
+                    }
+                    incoming.animate()
+                            .translationX(0f)
+                            .alpha(1f)
+                            .setDuration(DUR_M3_SHARED_AXIS)
+                            .setInterpolator(M3_STANDARD_SPATIAL)
+                            .setListener(new AnimatorListenerAdapter() {
+                                private boolean cancelled = false;
+                                @Override public void onAnimationCancel(Animator a) {
+                                    cancelled = true;
+                                    incoming.animate().setListener(null);
+                                }
+                                @Override public void onAnimationEnd(Animator a) {
+                                    incoming.animate().setListener(null);
+                                    if (!cancelled) {
+                                        incoming.setTranslationX(0f);
+                                        incoming.setAlpha(1f);
+                                        if (onEnd != null) onEnd.run();
+                                    }
+                                }
+                            })
+                            .start();
+                    return false;
+                }
+            });
         } else if (onEnd != null) {
             onEnd.run();
         }
     }
 
     /**
-     * Official Material 3 Shared Axis Z (depth scale + choreographed crossfade).
-     * Ideal for standalone destinations like Settings, Trash, Vault, Clean, and Storage Analysis.
+     * Official Material 3 Shared Axis Z (depth scale + unified fade, frame-locked).
      */
     public static void playSharedAxisZ(View incoming, View outgoing, boolean forward, Runnable onEnd) {
         if (incoming != null) {
@@ -936,57 +1021,63 @@ public final class MotionSpec {
             return;
         }
 
-        final float inStartScale = forward ? 0.93f : 1.04f;
-        final float outEndScale = forward ? 1.04f : 0.93f;
-
-        if (outgoing != null && outgoing.getVisibility() == View.VISIBLE) {
-            outgoing.setScaleX(1f);
-            outgoing.setScaleY(1f);
-            outgoing.animate()
-                    .scaleX(outEndScale)
-                    .scaleY(outEndScale)
-                    .setDuration(DUR_M3_SHARED_AXIS)
-                    .setInterpolator(M3_STANDARD_SPATIAL)
-                    .withLayer()
-                    .setListener(null)
-                    .start();
-            startTrackedAlpha(outgoing, outgoing.getAlpha(), 0f, 0L, DUR_M3_FADE_OUT, M3_EFFECTS_FAST);
-        }
+        final float inStartScale = forward ? 0.94f : 1.035f;
+        final float outEndScale = forward ? 1.035f : 0.94f;
 
         if (incoming != null) {
             incoming.setScaleX(inStartScale);
             incoming.setScaleY(inStartScale);
-            incoming.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(DUR_M3_SHARED_AXIS)
-                    .setInterpolator(M3_STANDARD_SPATIAL)
-                    .withLayer()
-                    .setListener(new AnimatorListenerAdapter() {
-                        private boolean cancelled = false;
-                        @Override public void onAnimationCancel(Animator a) {
-                            cancelled = true;
-                            incoming.animate().setListener(null);
-                        }
-                        @Override public void onAnimationEnd(Animator a) {
-                            incoming.animate().setListener(null);
-                            if (!cancelled) {
-                                incoming.setScaleX(1f);
-                                incoming.setScaleY(1f);
-                                incoming.setAlpha(1f);
-                                if (onEnd != null) onEnd.run();
-                            }
-                        }
-                    })
-                    .start();
-            startTrackedAlpha(incoming, 0f, 1f, 45L, DUR_M3_FADE_IN, M3_EFFECTS_DEFAULT);
+            incoming.setAlpha(0f);
+            incoming.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    incoming.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (incoming.getVisibility() != View.VISIBLE) {
+                        resetViewTransform(incoming);
+                        return true;
+                    }
+                    if (outgoing != null && outgoing.getVisibility() == View.VISIBLE) {
+                        outgoing.animate()
+                                .scaleX(outEndScale)
+                                .scaleY(outEndScale)
+                                .alpha(0f)
+                                .setDuration(200L)
+                                .setInterpolator(M3_STANDARD_SPATIAL)
+                                .setListener(null)
+                                .start();
+                    }
+                    incoming.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .alpha(1f)
+                            .setDuration(DUR_M3_SHARED_AXIS)
+                            .setInterpolator(M3_STANDARD_SPATIAL)
+                            .setListener(new AnimatorListenerAdapter() {
+                                private boolean cancelled = false;
+                                @Override public void onAnimationCancel(Animator a) {
+                                    cancelled = true;
+                                    incoming.animate().setListener(null);
+                                }
+                                @Override public void onAnimationEnd(Animator a) {
+                                    incoming.animate().setListener(null);
+                                    if (!cancelled) {
+                                        incoming.setScaleX(1f);
+                                        incoming.setScaleY(1f);
+                                        incoming.setAlpha(1f);
+                                        if (onEnd != null) onEnd.run();
+                                    }
+                                }
+                            })
+                            .start();
+                    return false;
+                }
+            });
         } else if (onEnd != null) {
             onEnd.run();
         }
     }
 
     /**
-     * Dismisses a top-level in-window host back to Home with exact symmetric M3 Shared Axis X or Z reverse.
+     * Dismisses a top-level in-window host back to Home with exact symmetric 250ms M3 reverse.
      */
     public static void playExitHostToHome(View host, View homeRoot, boolean useDepthZ, Runnable onEnd) {
         if (host == null || host.getVisibility() != View.VISIBLE) {
@@ -1010,20 +1101,19 @@ public final class MotionSpec {
             if (useDepthZ) {
                 homeRoot.setTranslationX(0f);
                 if (homeRoot.getScaleX() > 0.99f) {
-                    homeRoot.setScaleX(0.96f);
-                    homeRoot.setScaleY(0.96f);
+                    homeRoot.setScaleX(0.965f);
+                    homeRoot.setScaleY(0.965f);
                 }
                 homeRoot.animate()
                         .scaleX(1f)
                         .scaleY(1f)
                         .alpha(1f)
-                        .setDuration(240L)
+                        .setDuration(250L)
                         .setInterpolator(M3_STANDARD_SPATIAL)
-                        .withLayer()
                         .setListener(null)
                         .start();
             } else {
-                float shift = ThemeHelper.dp(host.getContext(), 28f);
+                float shift = ThemeHelper.dp(host.getContext(), 24f);
                 homeRoot.setScaleX(1f);
                 homeRoot.setScaleY(1f);
                 if (Math.abs(homeRoot.getTranslationX()) < 1f) {
@@ -1032,24 +1122,22 @@ public final class MotionSpec {
                 homeRoot.animate()
                         .translationX(0f)
                         .alpha(1f)
-                        .setDuration(240L)
+                        .setDuration(250L)
                         .setInterpolator(M3_STANDARD_SPATIAL)
-                        .withLayer()
                         .setListener(null)
                         .start();
             }
         }
 
-        float endScale = useDepthZ ? 0.93f : 1f;
-        float endTx = useDepthZ ? 0f : ThemeHelper.dp(host.getContext(), 30f);
+        float endScale = useDepthZ ? 0.94f : 1f;
+        float endTx = useDepthZ ? 0f : ThemeHelper.dp(host.getContext(), 36f);
         host.animate()
                 .alpha(0f)
                 .scaleX(endScale)
                 .scaleY(endScale)
                 .translationX(endTx)
-                .setDuration(175L)
-                .setInterpolator(M3_EFFECTS_FAST)
-                .withLayer()
+                .setDuration(235L)
+                .setInterpolator(M3_STANDARD_SPATIAL)
                 .setListener(new AnimatorListenerAdapter() {
                     private boolean cancelled = false;
                     @Override public void onAnimationCancel(Animator a) {
@@ -1182,8 +1270,8 @@ public final class MotionSpec {
                 .scaleX(1f)
                 .scaleY(1f)
                 .translationY(0f)
-                .setDuration(270L)
-                .setInterpolator(M3_EXPRESSIVE_DEFAULT_SPATIAL)
+                .setDuration(195L)
+                .setInterpolator(M3_STANDARD_SPATIAL)
                 .withLayer()
                 .setListener(new AnimatorListenerAdapter() {
                     @Override public void onAnimationEnd(Animator a) {
@@ -1316,8 +1404,8 @@ public final class MotionSpec {
         v.animate()
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(275L)
-                .setInterpolator(M3_EXPRESSIVE_DEFAULT_SPATIAL)
+                .setDuration(195L)
+                .setInterpolator(M3_STANDARD_SPATIAL)
                 .withLayer()
                 .setListener(new AnimatorListenerAdapter() {
                     @Override public void onAnimationEnd(Animator a) {

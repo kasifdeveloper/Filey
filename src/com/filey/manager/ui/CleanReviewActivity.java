@@ -843,7 +843,8 @@ public class CleanReviewActivity extends BaseFileyActivity {
         }
         try {
             Intent intent = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
-            startActivityForResult(intent, REQ_UNINSTALL);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
         } catch (Throwable ignored) {
             launchNextUninstall();
         }

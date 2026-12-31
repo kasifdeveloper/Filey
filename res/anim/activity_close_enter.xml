@@ -3,12 +3,11 @@
     android:shareInterpolator="false">
     <translate
         android:duration="250"
-        android:fromXDelta="-8%p"
+        android:fromXDelta="-7%p"
         android:interpolator="@interpolator/m3_standard_spatial"
         android:toXDelta="0%" />
     <alpha
-        android:startOffset="40"
-        android:duration="185"
+        android:duration="200"
         android:fromAlpha="0.0"
         android:interpolator="@interpolator/m3_effects_default"
         android:toAlpha="1.0" />

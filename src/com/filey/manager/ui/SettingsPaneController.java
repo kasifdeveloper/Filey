@@ -232,14 +232,6 @@ public class SettingsPaneController {
 
     public static void showAboutDialog(Activity activity) {
         if (activity == null || activity.isFinishing()) return;
-        String verName = getAppVersionName(activity);
-        long verCode = getAppVersionCode(activity);
-        String body = "Version " + verName + "\n\n"
-                + "Filey is a fast, clean, and privacy-first file manager designed with Material 3.\n\n"
-                + "\u2022 Smart Storage & Cleanup \u2014 Spot large files, duplicates, junk, and unused apps effortlessly.\n"
-                + "\u2022 Built-in Media & Readers \u2014 Cinema Video & Audio player with gesture controls, Book-style PDF reader, Archive viewer, and Image viewer.\n"
-                + "\u2022 Encrypted Safe Folder \u2014 Keep your private photos, videos, and documents securely locked on your device.\n"
-                + "\u2022 100% Offline & Private \u2014 No ads, no tracking, and all your files stay strictly on your phone.";
-        KoshDialog.info(activity, R.drawable.ic_dt_info, "About Filey", body, "Close");
+        com.filey.manager.ui.view.AboutOpenSourceSheet.show(activity);
     }
 }

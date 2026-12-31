@@ -118,6 +118,9 @@ public class CleanReviewPaneController {
     private final Set<String> selectedPackages = new HashSet<>();
     private final Map<String, Drawable> appIconCache = new HashMap<>();
     private final ArrayDeque<String> uninstallQueue = new ArrayDeque<>();
+    private final Set<String> pendingUninstallPkgs = new HashSet<>();
+    private boolean waitingUninstallResume = false;
+    private android.content.BroadcastReceiver pkgRemovedReceiver;
 
     private GridFileAdapter gridAdapter;
     private GridRow3ColAdapter gridRowAdapter;
@@ -210,6 +213,90 @@ public class CleanReviewPaneController {
 
     public void onHide() {
         CleanEngine.removeListener(stage2WaitListener);
+        unregisterPkgReceiver();
+    }
+
+    public void onHostResume() {
+        if (!isUnusedAppsMode) return;
+        pruneRemovedUnusedAppsNow();
+        if (waitingUninstallResume) {
+            waitingUninstallResume = false;
+            if (!uninstallQueue.isEmpty()) {
+                main.postDelayed(this::launchNextUninstall, 180L);
+            } else if (onDataMutated != null) {
+                onDataMutated.run();
+            }
+        }
+    }
+
+    private void registerPkgReceiver() {
+        if (pkgRemovedReceiver != null) return;
+        pkgRemovedReceiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null || intent.getData() == null) return;
+                String pkg = intent.getData().getSchemeSpecificPart();
+                if (pkg == null || pkg.isEmpty()) return;
+                CleanEngine.removePackageFromCache(activity, pkg);
+                main.post(() -> removeUnusedPkgFromUi(pkg));
+            }
+        };
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+            f.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
+            f.addDataScheme("package");
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                activity.registerReceiver(pkgRemovedReceiver, f, Context.RECEIVER_EXPORTED);
+            } else {
+                activity.registerReceiver(pkgRemovedReceiver, f);
+            }
+        } catch (Throwable ignored) {
+            pkgRemovedReceiver = null;
+        }
+    }
+
+    private void unregisterPkgReceiver() {
+        if (pkgRemovedReceiver != null) {
+            try { activity.unregisterReceiver(pkgRemovedReceiver); } catch (Throwable ignored) {}
+            pkgRemovedReceiver = null;
+        }
+    }
+
+    private void removeUnusedPkgFromUi(String pkg) {
+        if (pkg == null || activity.isFinishing() || activity.isDestroyed()) return;
+        pendingUninstallPkgs.remove(pkg);
+        selectedPackages.remove(pkg);
+        boolean removed = false;
+        for (int i = unusedApps.size() - 1; i >= 0; i--) {
+            if (pkg.equals(unusedApps.get(i).packageName)) {
+                unusedApps.remove(i);
+                removed = true;
+            }
+        }
+        if (removed) {
+            tvEmpty.setVisibility(unusedApps.isEmpty() ? View.VISIBLE : View.GONE);
+            notifyAdapters();
+            updateSelectionUi();
+            if (onDataMutated != null) onDataMutated.run();
+        }
+    }
+
+    private void pruneRemovedUnusedAppsNow() {
+        if (unusedApps.isEmpty()) return;
+        PackageManager pm = activity.getPackageManager();
+        List<String> gone = new ArrayList<>();
+        for (CleanEngine.UnusedAppEntry e : unusedApps) {
+            try {
+                pm.getApplicationInfo(e.packageName, 0);
+            } catch (Throwable notFound) {
+                gone.add(e.packageName);
+            }
+        }
+        for (String pkg : gone) {
+            CleanEngine.removePackageFromCache(activity, pkg);
+            removeUnusedPkgFromUi(pkg);
+        }
     }
 
     public void open(String type, String title) {
@@ -229,6 +316,7 @@ public class CleanReviewPaneController {
         sortMode = defaultSortForType(cleanType);
 
         if (isUnusedAppsMode) {
+            registerPkgReceiver();
             btnViewMode.setVisibility(View.GONE);
             groupFileActions.setVisibility(View.GONE);
             btnUninstall.setVisibility(View.VISIBLE);
@@ -858,13 +946,10 @@ public class CleanReviewPaneController {
     }
 
     private void launchNextUninstall() {
-        if (uninstallQueue.isEmpty()) { if (onDataMutated != null) onDataMutated.run();
-            io.execute(() -> {
-                CleanEngine.scan(activity);
-                main.post(() -> {
-                    if (!activity.isFinishing() && !activity.isDestroyed()) loadItems();
-                });
-            });
+        if (uninstallQueue.isEmpty()) {
+            waitingUninstallResume = false;
+            pruneRemovedUnusedAppsNow();
+            if (onDataMutated != null) onDataMutated.run();
             return;
         }
         String pkg = uninstallQueue.poll();
@@ -872,16 +957,22 @@ public class CleanReviewPaneController {
             launchNextUninstall();
             return;
         }
+        pendingUninstallPkgs.add(pkg);
+        waitingUninstallResume = true;
         try {
+            // Launch standard standalone system uninstaller (matches Apps section — prevents OEM dialog text clipping)
             Intent intent = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
-            activity.startActivityForResult(intent, REQ_UNINSTALL);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(intent);
         } catch (Throwable ignored) {
+            waitingUninstallResume = false;
             launchNextUninstall();
         }
     }
 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_UNINSTALL) {
+            pruneRemovedUnusedAppsNow();
             launchNextUninstall();
         }
     }
@@ -1666,6 +1757,7 @@ public class CleanReviewPaneController {
     }
 
     public void destroy() {
+        unregisterPkgReceiver();
         io.shutdownNow();
     }
 
