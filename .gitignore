@@ -9,3 +9,13 @@ build/
 *.iml
 local.properties
 .DS_Store
+
+# Signing keys / credentials
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pk8
+*.pem
+key.properties
+keystore.properties
